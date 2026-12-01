@@ -7,6 +7,7 @@ using Robust.Shared.IoC;
 using Robust.Shared.Maths;
 using Robust.Client.Player;
 using Robust.Client.ResourceManagement;
+using RobustoClient.Systems.Abstract;
 using RobustoClient.Systems.ESP;
 using RobustoClient.Systems.PlayerState;
 using RobustoClient.ImGui;
@@ -17,7 +18,6 @@ using Content.Shared.PDA;
 using Content.Shared.Access.Components;
 using Content.Shared.Mind.Components;
 using Content.Shared.Hands.Components;
-using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Mobs.Components;
 using Robust.Shared.Player;
 using Robust.Shared.Map;
@@ -62,7 +62,7 @@ public sealed class RobustaEspOverlay : Overlay
     
     private readonly PlayerStateUtility _playerState;
     private readonly InventorySystem _inv;
-    private readonly SharedHandsSystem _hands;
+    private readonly ItemUtilitySystem _items;
 
     /// <summary>Entities with at least one ESP result, rebuilt every <see cref="EvaluateInterval"/> frames.</summary>
     private readonly List<(EntityUid Uid, List<EspEvaluationResult> Results)> _drawList = new();
@@ -98,7 +98,7 @@ public sealed class RobustaEspOverlay : Overlay
         _esp = _entMan.System<EspEvaluator>();
         _playerState = _entMan.System<PlayerStateUtility>();
         _inv = _entMan.System<InventorySystem>();
-        _hands = _entMan.System<SharedHandsSystem>();
+        _items = _entMan.System<ItemUtilitySystem>();
         
         var cache = IoCManager.Resolve<IResourceCache>();
         _font = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Regular.ttf"), 10);
@@ -127,7 +127,7 @@ public sealed class RobustaEspOverlay : Overlay
         _esp.RegisterVariable("HeldItems", uid => {
             if (!_entMan.HasComponent<HandsComponent>(uid)) return "";
             var heldItems = new List<string>();
-            foreach (var held in _hands.EnumerateHeld(uid))
+            foreach (var held in _items.EnumerateHeld(uid))
             {
                 if (_entMan.TryGetComponent<MetaDataComponent>(held, out var heldMeta)) 
                 {

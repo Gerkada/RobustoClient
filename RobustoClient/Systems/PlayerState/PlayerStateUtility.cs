@@ -31,6 +31,7 @@ public sealed partial class PlayerStateUtility : EntitySystem
 {
     [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
+    [Dependency] private readonly ItemUtilitySystem _items = default!;
     [Dependency] private readonly IPrototypeManager _prototypes = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IPlayerManager _player = default!;
@@ -93,7 +94,7 @@ public sealed partial class PlayerStateUtility : EntitySystem
     }
 
     private FlagContext Context(EntityUid player) =>
-        new(player, EntityManager, _inventory, _hands, _prototypes);
+        new(player, EntityManager, _inventory, _hands, _items, _prototypes);
 
     /// <summary>
     /// Full report for every registered flag, always freshly evaluated.

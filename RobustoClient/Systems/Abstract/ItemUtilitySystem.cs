@@ -306,6 +306,32 @@ public sealed class ItemUtilitySystem : EntitySystem
         return null;
     }
 
+    /// <summary>
+    /// Held items on <paramref name="entity"/>, active hand first. Uses
+    /// <see cref="GetHeldInHand"/> instead of <see cref="SharedHandsSystem.EnumerateHeld"/>
+    /// because upstream's value-type <c>HeldEnumerator</c> crashes <c>Assembly.GetTypes()</c> on
+    /// servers built before SS14 PR #45091.
+    /// </summary>
+    public IEnumerable<EntityUid> EnumerateHeld(EntityUid entity) =>
+        TryComp<HandsComponent>(entity, out var hands) ? EnumerateHeld(entity, hands) : [];
+
+    /// <inheritdoc cref="EnumerateHeld(EntityUid)"/>
+    public IEnumerable<EntityUid> EnumerateHeld(EntityUid entity, HandsComponent hands)
+    {
+        var activeHand = hands.ActiveHandId;
+        if (activeHand != null && hands.Hands.ContainsKey(activeHand) && GetHeldInHand(entity, hands, activeHand) is { } activeHeld)
+            yield return activeHeld;
+
+        foreach (var handName in hands.Hands.Keys)
+        {
+            if (handName == activeHand)
+                continue;
+
+            if (GetHeldInHand(entity, hands, handName) is { } held)
+                yield return held;
+        }
+    }
+
     // --- Public Search API ---
 
     public List<ItemLocation> FindItems(ItemQuery query)

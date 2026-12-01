@@ -14,6 +14,7 @@ using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Prototypes;
 using RobustoClient.Reflection;
+using RobustoClient.Systems.Abstract;
 
 namespace RobustoClient.Systems.PlayerState;
 
@@ -25,6 +26,7 @@ public sealed partial class PlayerStateUtility
         IEntityManager EntMan,
         InventorySystem Inventory,
         SharedHandsSystem Hands,
+        ItemUtilitySystem Items,
         IPrototypeManager Prototypes)
     {
         public RobustaSyndicateDetectorSystem Syndicate =>
@@ -213,7 +215,7 @@ public sealed partial class PlayerStateUtility
     {
         if (includeHands && ctx.EntMan.TryGetComponent<HandsComponent>(uid, out var hands))
         {
-            foreach (var held in ctx.Hands.EnumerateHeld((uid, hands)))
+            foreach (var held in ctx.Items.EnumerateHeld(uid, hands))
                 yield return held;
         }
 

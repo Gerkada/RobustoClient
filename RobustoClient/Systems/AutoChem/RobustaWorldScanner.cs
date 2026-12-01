@@ -10,7 +10,6 @@ using Robust.Shared.Log;
 using Content.Shared.Chemistry;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.EntitySystems;
-using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
 using Content.Shared.Storage;
 using Robust.Shared.Containers;
@@ -25,7 +24,6 @@ public sealed class RobustaWorldScanner : EntitySystem
     [Dependency] private readonly IPlayerManager _player = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
-    [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly SharedContainerSystem _containerSystem = default!;
     [Dependency] private readonly ItemUtilitySystem _itemUtil = default!;
 
@@ -88,7 +86,7 @@ public sealed class RobustaWorldScanner : EntitySystem
         var localPlayer = _player.LocalSession?.AttachedEntity;
         if (localPlayer == null) return null;
 
-        foreach (var heldItem in _hands.EnumerateHeld(localPlayer.Value))
+        foreach (var heldItem in _itemUtil.EnumerateHeld(localPlayer.Value))
         {
             if (IsBeaker(heldItem)) return heldItem;
         }
