@@ -31,7 +31,6 @@ using Content.Shared.NPC.Components;
 using Content.Shared.NPC.Prototypes;
 using Content.Shared.Ninja.Components;
 using Content.Shared.NukeOps;
-using Content.Shared.RatKing.Components;
 using Content.Shared.Revolutionary.Components;
 using Content.Shared.Zombies;
 using RobustoClient.Reflection;
@@ -126,6 +125,9 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
 
     /// <summary>Registration name of the melee battery counter, which only upstream ships.</summary>
     internal const string MeleeBatteryHitsLeftComponentName = "MeleeBatteryHitsLeft";
+
+    /// <summary>Registration name of the Rat King marker component, whose namespace changed in SS14 PR #45435.</summary>
+    private const string RatKingComponentName = "RatKing";
 
     /// <summary>Registration name of the station record set component.</summary>
     internal const string StationRecordsComponentName = "StationRecords";
@@ -408,7 +410,7 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
         if (HasComp<SpaceNinjaComponent>(uid))
             return AntagonistKind.Ninja;
 
-        if (HasComp<RatKingComponent>(uid))
+        if (HasComponentNamed(uid, RatKingComponentName))
             return AntagonistKind.RatKing;
 
         if (IsChangeling(uid))

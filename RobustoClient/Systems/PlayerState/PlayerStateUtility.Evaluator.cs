@@ -26,8 +26,8 @@ public sealed partial class PlayerStateUtility
         IEntityManager EntMan,
         InventorySystem Inventory,
         SharedHandsSystem Hands,
-        IPrototypeManager Prototypes,
-        ItemUtilitySystem Items)
+        ItemUtilitySystem Items,
+        IPrototypeManager Prototypes)
     {
         public RobustaSyndicateDetectorSystem Syndicate =>
             EntMan.System<RobustaSyndicateDetectorSystem>();
@@ -213,9 +213,9 @@ public sealed partial class PlayerStateUtility
         bool includeHands,
         FlagContext ctx)
     {
-        if (includeHands && ctx.EntMan.TryGetComponent<HandsComponent>(uid, out _))
+        if (includeHands && ctx.EntMan.TryGetComponent<HandsComponent>(uid, out var hands))
         {
-            foreach (var held in ctx.Items.GetHeldItems(uid))
+            foreach (var held in ctx.Items.EnumerateHeld(uid, hands))
                 yield return held;
         }
 
