@@ -387,7 +387,8 @@ public static class Reflect
 
         lock (IndexLock)
         {
-            // Another thread may have indexed while this one waited for the lock.
+            // Re-read inside the lock so a concurrent assembly load cannot regress _indexedAssemblyCount.
+            loaded = AppDomain.CurrentDomain.GetAssemblies();
             if (loaded.Length == _indexedAssemblyCount)
                 return;
 

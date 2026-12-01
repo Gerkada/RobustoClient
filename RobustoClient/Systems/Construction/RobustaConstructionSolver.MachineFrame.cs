@@ -73,23 +73,33 @@ public sealed partial class RobustaConstructionSolver
 
         foreach (DictionaryEntry entry in dict)
         {
-            var keyName = entry.Key?.ToString() ?? string.Empty;
-            if (!keyName.Contains("DeconstructionStage", StringComparison.OrdinalIgnoreCase))
-                continue;
-
             if (entry.Value is not int stage)
                 continue;
 
-            visualizerName = keyName.Contains("ShuttleWallVisuals", StringComparison.OrdinalIgnoreCase)
-                ? "ShuttleWallVisuals"
-                : keyName.Contains("ReinforcedWallVisuals", StringComparison.OrdinalIgnoreCase)
-                    ? "ReinforcedWallVisuals"
-                    : null;
+            visualizerName = TryReadDeconstructionVisualizer(entry.Key);
+            if (visualizerName == null)
+                continue;
 
             return stage;
         }
 
         return null;
+    }
+
+    internal static string? TryReadDeconstructionVisualizer(object? key)
+    {
+        var keyType = key?.GetType().Name ?? string.Empty;
+        var keyName = key?.ToString() ?? string.Empty;
+        if (!keyName.Contains("DeconstructionStage", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return keyType.Contains("ShuttleWallVisuals", StringComparison.OrdinalIgnoreCase) ||
+               keyName.Contains("ShuttleWallVisuals", StringComparison.OrdinalIgnoreCase)
+            ? "ShuttleWallVisuals"
+            : keyType.Contains("ReinforcedWallVisuals", StringComparison.OrdinalIgnoreCase) ||
+              keyName.Contains("ReinforcedWallVisuals", StringComparison.OrdinalIgnoreCase)
+                ? "ReinforcedWallVisuals"
+                : null;
     }
 
     /// <summary>

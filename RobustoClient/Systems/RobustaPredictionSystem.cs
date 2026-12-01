@@ -234,9 +234,10 @@ public class RobustaPredictionSystem : EntitySystem
 
         worldPoint = point;
 
-        // The target itself is never an obstacle here: a peel that clips them still slips them.
+        // The target itself is never an obstacle here: skip it without stopping early so walls
+        // beyond or visited after the target still block the throw.
         if (RobustaConfig.AimLineOfSight &&
-            !IsPathClear(shooter, target, mapId, shooterPos, point, ThrownMask, out blocker))
+            !IsPathClear(shooter, target, mapId, shooterPos, point, ThrownMask, out blocker, stopOnTarget: false))
         {
             status = SlipPlanStatus.Blocked;
             return false;
@@ -371,7 +372,8 @@ public class RobustaPredictionSystem : EntitySystem
         Vector2 from,
         Vector2 to,
         int mask,
-        out EntityUid? blocker)
+        out EntityUid? blocker,
+        bool stopOnTarget = true)
     {
         blocker = null;
 
@@ -389,7 +391,11 @@ public class RobustaPredictionSystem : EntitySystem
         foreach (var candidate in _physics.IntersectRay(mapId, ray, length, shooter, returnOnFirstHit: false))
         {
             if (target != null && candidate.HitEntity == target.Value)
-                return true;
+            {
+                if (stopOnTarget)
+                    return true;
+                continue;
+            }
 
             if (PassesOver(candidate.HitEntity))
                 continue;

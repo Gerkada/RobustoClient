@@ -409,6 +409,7 @@ public sealed partial class RobustaConstructionSolver
             }
 
             int edgeStepStart = steps.Count;
+            int firstEdgeStepCount = 0;
 
             for (int i = 0; i < edgePath.Count; i++)
             {
@@ -441,6 +442,9 @@ public sealed partial class RobustaConstructionSolver
 
                 AppendAnchorTransitionStepIfNeeded(in snapshot, isFirstEdge, graph, fromNode, edge, toNode, isDeconstruct: true, steps);
                 AppendEdgeSteps(edge, toNode.Name, steps);
+
+                if (isFirstEdge)
+                    firstEdgeStepCount = steps.Count - edgeStepStart;
             }
 
             if (steps.Count == 0)
@@ -448,10 +452,9 @@ public sealed partial class RobustaConstructionSolver
 
             // Resume mid-edge: a wall that already reports a deconstruction stage has finished the leading
             // steps of this edge. Replaying them would restart the wall from the top.
-            if (snapshot.CompletedDeconstructSteps > 0)
+            if (snapshot.CompletedDeconstructSteps > 0 && firstEdgeStepCount > 1)
             {
-                int edgeStepCount = steps.Count - edgeStepStart;
-                int skip = Math.Min(snapshot.CompletedDeconstructSteps, edgeStepCount - 1);
+                int skip = Math.Min(snapshot.CompletedDeconstructSteps, firstEdgeStepCount - 1);
                 if (skip > 0)
                     steps.RemoveRange(edgeStepStart, skip);
             }

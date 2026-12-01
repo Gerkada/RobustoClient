@@ -442,4 +442,18 @@ public class RobustaAimSolverTests
         RobustaAimSolver.WithinReach(new MapCoordinates(Vector2.Zero, new MapId(2)), origin, 5f)
             .Should().BeFalse("a point on another map is never in reach");
     }
+
+    [Fact]
+    public void SlipLead_DistantTargetWalkingTowardsShooter_ClampsLeadIntoThrowRange()
+    {
+        var shooter = Vector2.Zero;
+        var target = new Vector2(12f, 0f);
+        var velocity = new Vector2(-4f, 0f);
+
+        var plan = Solve(shooter, target, velocity);
+
+        plan.Lead.Should().BeGreaterThanOrEqualTo(4f - 0.001f);
+        var point = target + Vector2.Normalize(velocity) * plan.Lead;
+        (point - shooter).Length().Should().BeLessThanOrEqualTo(ThrowRange + 0.001f);
+    }
 }

@@ -200,13 +200,11 @@ internal static class RobustaAimSolver
 
         var heading = targetVelocity / speed;
         var toTarget = targetPos - shooterPos;
-        var reachable = ReachableLead(toTarget, heading, maxRange);
-
-        if (reachable <= 0f)
+        if (!TryGetReachableLeadRange(toTarget, heading, maxRange, out var minReachable, out var reachable))
             return new SlipLeadPlan(-1f, false);
 
-        // The margin is a distance along the heading, so it is capped by what the throw can reach.
-        var floor = Math.Clamp(minLead, 0f, reachable);
+        // The margin is a distance along the heading, bounded by the interval inside maxRange.
+        var floor = Math.Clamp(minLead, minReachable, reachable);
 
         // Too slow to slip on this pass. No deadline applies, so the item just goes the margin ahead of them.
         if (speed < minTriggerSpeed)
@@ -243,20 +241,32 @@ internal static class RobustaAimSolver
         return new SlipLeadPlan(high, true);
     }
 
-    /// <summary>Furthest lead at which the landing point is still inside the throw range.</summary>
+    /// <summary>Lead interval along <paramref name="heading"/> whose landing point stays inside throw range.</summary>
     /// <remarks>
-    /// <c>|toTarget + heading * lead|² &lt;= range²</c> is a quadratic in lead. Its valid interval, when one
-    /// exists, lies between the roots, so the upper root is the furthest point the server will not clamp
-    /// short of.
+    /// <c>|toTarget + heading * lead|² &lt;= range²</c> is a quadratic in lead. When <paramref name="toTarget"/>
+    /// starts outside <paramref name="maxRange"/> walking toward the shooter, both roots can be positive
+    /// and the valid interval is <c>[minLead, maxLead]</c>, not <c>[0, maxLead]</c>.
     /// </remarks>
-    private static float ReachableLead(Vector2 toTarget, Vector2 heading, float maxRange)
+    private static bool TryGetReachableLeadRange(
+        Vector2 toTarget,
+        Vector2 heading,
+        float maxRange,
+        out float minLead,
+        out float maxLead)
     {
         var along = Vector2.Dot(toTarget, heading);
         var discriminant = along * along - Vector2.Dot(toTarget, toTarget) + maxRange * maxRange;
         if (discriminant < 0f)
-            return 0f;
+        {
+            minLead = 0f;
+            maxLead = 0f;
+            return false;
+        }
 
-        return MathF.Max(0f, -along + MathF.Sqrt(discriminant));
+        var rootSpan = MathF.Sqrt(discriminant);
+        minLead = MathF.Max(0f, -along - rootSpan);
+        maxLead = -along + rootSpan;
+        return maxLead > 0f;
     }
 
 }

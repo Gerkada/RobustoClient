@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Content.Shared.Eye.Blinding.Components;
 using Content.Shared.StatusIcon;
@@ -39,7 +40,7 @@ internal static class OverlaysPatch
         "ImageOverlay" // Paints a texture over the viewport.
     ];
 
-    private static readonly Dictionary<Type, bool> Filtered = new();
+    private static readonly ConcurrentDictionary<Type, bool> Filtered = new();
 
     [HarmonyTargetMethods]
     private static IEnumerable<MethodBase> TargetMethods()
@@ -83,24 +84,17 @@ internal static class OverlaysPatch
     internal static bool ShouldSuppress(Overlay overlay) => IsFiltered(overlay.GetType());
 
     /// <summary>Whether this overlay type is on the filter list.</summary>
-    internal static bool IsFiltered(Type type)
-    {
-        if (Filtered.TryGetValue(type, out var cached))
-            return cached;
-
-        var filtered = false;
-        foreach (var name in FilterNames)
+    internal static bool IsFiltered(Type type) =>
+        Filtered.GetOrAdd(type, static candidate =>
         {
-            if (Reflect.FindTypeByName(name) != type)
-                continue;
+            foreach (var name in FilterNames)
+            {
+                if (Reflect.FindTypeByName(name) == candidate)
+                    return true;
+            }
 
-            filtered = true;
-            break;
-        }
-
-        Filtered[type] = filtered;
-        return filtered;
-    }
+            return false;
+        });
 
     private static void RestoreBlindLightSetup()
     {
