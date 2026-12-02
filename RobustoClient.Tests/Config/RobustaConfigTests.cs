@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Robust.Client.Input;
+using RobustoClient.Systems.AutoPickup;
 using Xunit;
 
 namespace RobustoClient.Tests.Config;
@@ -445,6 +446,104 @@ public class RobustaConfigSaveTests : IDisposable
         {
             RobustaConfig.WindowPlacements = original;
         }
+    }
+
+    [Fact]
+    public void AutoPickup_Categories_RoundTripThroughSaveAndLoad()
+    {
+        var original = RobustaConfig.AutoPickup;
+        try
+        {
+            RobustaConfig.AutoPickup = new RobustaConfig.AutoPickupSettings();
+            RobustaConfig.AutoPickup.For(PickupCategory.Guns).Max = 4;
+            RobustaConfig.AutoPickup.For(PickupCategory.Ammo).InstantStore = false;
+            RobustaConfig.AutoPickup.For(PickupCategory.Flash).IgnoreLocked = true;
+            RobustaConfig.Save();
+
+            RobustaConfig.AutoPickup = new RobustaConfig.AutoPickupSettings();
+            RobustaConfig.Load();
+
+            RobustaConfig.AutoPickup.For(PickupCategory.Guns).Max.Should().Be(4);
+            RobustaConfig.AutoPickup.For(PickupCategory.Ammo).InstantStore.Should().BeFalse();
+            RobustaConfig.AutoPickup.For(PickupCategory.Flash).IgnoreLocked.Should().BeTrue();
+        }
+        finally
+        {
+            RobustaConfig.AutoPickup = original;
+            ResetDirty();
+        }
+    }
+
+    [Fact]
+    public void AutoPickup_Categories_SerializeWithCategoryNames()
+    {
+        // The dictionary is keyed by an enum, so the converter has to write names rather than ordinals,
+        // or the file stops being hand-editable and breaks if the enum is reordered.
+        var original = RobustaConfig.AutoPickup;
+        try
+        {
+            RobustaConfig.AutoPickup = new RobustaConfig.AutoPickupSettings();
+            RobustaConfig.AutoPickup.For(PickupCategory.Guns).Max = 3;
+            RobustaConfig.Save();
+
+            var root = JsonNode.Parse(File.ReadAllText(RobustaConfig.ConfigPath))!.AsObject();
+            var categories = root["AutoPickup"]!.AsObject()["Categories"]!.AsObject();
+
+            categories["Guns"]!["Max"]!.GetValue<int>().Should().Be(3);
+            categories.Should().HaveCount(Enum.GetValues<PickupCategory>().Length);
+        }
+        finally
+        {
+            RobustaConfig.AutoPickup = original;
+            ResetDirty();
+        }
+    }
+}
+
+
+/// <summary>
+/// The compiled-in per-category defaults, which a fresh install and any category the file omits both
+/// fall back to.
+/// </summary>
+public class AutoPickupSettingsTests
+{
+    [Fact]
+    public void FreshSettings_EnableEveryCategoryWithNoCap()
+    {
+        var settings = new RobustaConfig.AutoPickupSettings();
+
+        foreach (var category in Enum.GetValues<PickupCategory>())
+        {
+            var entry = settings.For(category);
+            entry.Enabled.Should().BeTrue();
+            entry.Max.Should().Be(0, "0 is unlimited");
+            entry.IgnoreLocked.Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void FreshSettings_StowOnlyTheCategoriesThatWereAlwaysStowed()
+    {
+        var settings = new RobustaConfig.AutoPickupSettings();
+
+        settings.For(PickupCategory.Ammo).InstantStore.Should().BeTrue();
+        settings.For(PickupCategory.Syndicate).InstantStore.Should().BeTrue();
+        settings.For(PickupCategory.Handcuffs).InstantStore.Should().BeTrue();
+        settings.For(PickupCategory.Guns).InstantStore.Should().BeFalse();
+        settings.For(PickupCategory.Melee).InstantStore.Should().BeFalse();
+        settings.For(PickupCategory.Flash).InstantStore.Should().BeFalse();
+        settings.For(PickupCategory.Baton).InstantStore.Should().BeFalse();
+        settings.For(PickupCategory.Disabler).InstantStore.Should().BeFalse();
+    }
+
+    [Fact]
+    public void MissingCategory_FallsBackToDefaults()
+    {
+        var settings = new RobustaConfig.AutoPickupSettings();
+        settings.Categories.Remove(PickupCategory.Guns);
+
+        settings.For(PickupCategory.Guns).Enabled.Should().BeTrue();
+        settings.For(PickupCategory.Guns).Max.Should().Be(0);
     }
 }
 

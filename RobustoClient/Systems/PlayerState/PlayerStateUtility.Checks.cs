@@ -61,6 +61,12 @@ public sealed record ContrabandReagentCheck(IReadOnlyList<string>? Severities = 
 /// <summary>Whether the entity is player controlled.</summary>
 public sealed record MindCheck : PlayerFlagCheck;
 
+/// <summary>
+/// Whether the entity is a dead mob. A player's body keeps its mind after death, so this is what tells a
+/// corpse apart from a living player without dropping the player marking.
+/// </summary>
+public sealed record DeadCheck : PlayerFlagCheck;
+
 /// <summary>A flag and the ordered checks that decide it, first check that matches wins.</summary>
 /// <param name="Category">The data block the flag answers for.</param>
 /// <param name="RoundRetained">

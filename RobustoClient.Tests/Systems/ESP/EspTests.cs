@@ -32,6 +32,19 @@ public class EspRegistryTests
     }
 
     [Fact]
+    public void EspRegistry_DeadPlayerCategoryKeepsThePlayerMarking()
+    {
+        var registry = new EspRegistry();
+        registry.LoadFromString(EspRegistry.DefaultConfig);
+
+        var dead = registry.Categories.Single(c => c.Id == "DefaultDeadPlayer");
+
+        dead.Feature.Should().Be(EspFeature.Players);
+        dead.Conditions.CustomRule.Should().Equal(RobustaEspOverlay.DeadPlayerRule);
+        RobustaEspOverlay.RuleGates.Should().ContainKey(RobustaEspOverlay.DeadPlayerRule);
+    }
+
+    [Fact]
     public void EspRegistry_DefaultConfigIsStampedWithTheCurrentVersion()
     {
         // An unstamped file is rewritten on load, so the stamp has to be in the shipped default or

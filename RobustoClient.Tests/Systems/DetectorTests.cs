@@ -193,6 +193,33 @@ public class DetectorTests
         RobustaSyndicateDetectorSystem.StationRecordsComponentName
             .Should().Be(Registered(nameof(StationRecordsComponent)));
 
+        // The antagonist markers. ClassifyAntagonist resolves every one of them by name, so a
+        // constant that drifts from the registration name silently disables that verdict on every
+        // build, and a typed lookup there would take the whole chain down instead.
+        RobustaSyndicateDetectorSystem.NukeOperativeComponentName
+            .Should().Be(Registered("NukeOperativeComponent"));
+
+        RobustaSyndicateDetectorSystem.SpaceNinjaComponentName
+            .Should().Be(Registered("SpaceNinjaComponent"));
+
+        RobustaSyndicateDetectorSystem.RatKingComponentName
+            .Should().Be(Registered("RatKingComponent"));
+
+        RobustaSyndicateDetectorSystem.ZombieComponentName
+            .Should().Be(Registered("ZombieComponent"));
+
+        RobustaSyndicateDetectorSystem.InitialInfectedComponentName
+            .Should().Be(Registered("InitialInfectedComponent"));
+
+        RobustaSyndicateDetectorSystem.HeadRevolutionaryComponentName
+            .Should().Be(Registered("HeadRevolutionaryComponent"));
+
+        RobustaSyndicateDetectorSystem.RevolutionaryComponentName
+            .Should().Be(Registered("RevolutionaryComponent"));
+
+        RobustaSyndicateDetectorSystem.ThiefBeaconComponentName
+            .Should().Be(Registered("ThiefBeaconComponent"));
+
         // The species component is whichever of the two the running build has.
         RobustaSyndicateDetectorSystem.SpeciesComponentNames
             .Should().BeEquivalentTo(

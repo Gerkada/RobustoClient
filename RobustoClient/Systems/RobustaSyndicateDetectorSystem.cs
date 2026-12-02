@@ -12,7 +12,6 @@ using Content.Shared.Security;
 using Content.Shared.Station.Components;
 using Content.Shared.StationRecords;
 using Content.Shared.StationRecords.Components;
-using Content.Shared.Thief.Components;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Map;
@@ -120,19 +119,9 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
     /// <summary>Bound on the per-entity status cache.</summary>
     private const int StatusCacheLimit = 256;
 
-    /// <summary>Registration name of the horror form component, which only upstream ships.</summary>
     internal const string ChangelingHorrorComponentName = "ChangelingHorror";
-
-    /// <summary>Registration name of the melee battery counter, which only upstream ships.</summary>
     internal const string MeleeBatteryHitsLeftComponentName = "MeleeBatteryHitsLeft";
-
-    /// <summary>Registration name of the Rat King marker component, whose namespace changed in SS14 PR #45435.</summary>
-    private const string RatKingComponentName = "RatKing";
-
-    /// <summary>Registration name of the station record set component.</summary>
     internal const string StationRecordsComponentName = "StationRecords";
-
-    /// <summary>Species id that marks a skeleton mob.</summary>
     internal const string SkeletonSpecies = "Skeleton";
 
     /// <summary>Species component names, newest upstream name first.</summary>
@@ -141,33 +130,23 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
         "HumanoidProfile",
         "HumanoidAppearance"
     ];
-
-    /// <summary>Dragon prototype, so the usual case needs no chain walk.</summary>
     private const string MobDragonPrototype = "MobDragon";
-
-    /// <summary>Parent shared by the dragon and its variants.</summary>
     private const string DragonBasePrototype = "BaseMobDragon";
-
-    /// <summary>Component whose authored faction set names the dragon's minions.</summary>
     private const string NpcFactionComponentName = "NpcFactionMember";
-
-    /// <summary>Faction every carp and dragon minion belongs to.</summary>
     private const string DragonFaction = "Dragon";
-
-    /// <summary>Registration name of the mindshield verdict component (suffix dropped).</summary>
     internal const string MindShieldStatusComponentName = "MindShieldStatus";
-
-    /// <summary>Registration name of the older build's shield marker.</summary>
     internal const string MindShieldComponentName = "MindShield";
-
-    /// <summary>[GOOB] GoobStation's changeling marker. Upstream lacks it, so it is resolved by name.</summary>
     internal const string GoobChangelingComponentName = "Changeling";
-
-    /// <summary>[GOOB] GoobStation's changeling identity component. Upstream lacks it.</summary>
     internal const string GoobChangelingIdentityComponentName = "ChangelingIdentity";
-
-    /// <summary>Upstream's slug form component. Goob has none, so it is resolved by name.</summary>
     internal const string ChangelingSlugComponentName = "ChangelingSlug";
+    internal const string NukeOperativeComponentName = "NukeOperative";
+    internal const string SpaceNinjaComponentName = "SpaceNinja";
+    internal const string RatKingComponentName = "RatKing";
+    internal const string ZombieComponentName = "Zombie";
+    internal const string InitialInfectedComponentName = "InitialInfected";
+    internal const string HeadRevolutionaryComponentName = "HeadRevolutionary";
+    internal const string RevolutionaryComponentName = "Revolutionary";
+    internal const string ThiefBeaconComponentName = "ThiefBeacon";
 
     /// <summary>Reflection options for members older builds lack, so a miss is expected.</summary>
     internal static readonly ReflectOptions OptionalMember =
@@ -397,6 +376,10 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
 
 #region Classification
 
+    /// <summary>
+    /// Eventually this will be a lot more robust for multiple forks, with maybe even auto classification instead of
+    /// hard coded HasComponents for detection.
+    /// </summary>
     private AntagonistKind? ClassifyAntagonist(EntityUid uid, out bool hedged)
     {
         hedged = false;
@@ -404,10 +387,10 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
         if (IsClone(uid))
             return AntagonistKind.Clone;
 
-        if (HasComp<NukeOperativeComponent>(uid))
+        if (HasComponentNamed(uid, NukeOperativeComponentName))
             return AntagonistKind.NukeOperative;
 
-        if (HasComp<SpaceNinjaComponent>(uid))
+        if (HasComponentNamed(uid, SpaceNinjaComponentName))
             return AntagonistKind.Ninja;
 
         if (HasComponentNamed(uid, RatKingComponentName))
@@ -417,10 +400,10 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
             return AntagonistKind.Changeling;
 
         // Zombie outranks Initial Infected, matching upstream's icon rule.
-        if (HasComp<ZombieComponent>(uid))
+        if (HasComponentNamed(uid, ZombieComponentName))
             return AntagonistKind.Zombie;
 
-        if (HasComp<InitialInfectedComponent>(uid))
+        if (HasComponentNamed(uid, InitialInfectedComponentName))
             return AntagonistKind.InitialInfected;
 
         if (IsSkeletonSpecies(uid))
@@ -436,10 +419,10 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
         }
 
         // The real rev components only reach a client that is itself a rev, so they win when present.
-        if (HasComp<HeadRevolutionaryComponent>(uid))
+        if (HasComponentNamed(uid, HeadRevolutionaryComponentName))
             return AntagonistKind.HeadRevolutionary;
 
-        if (HasComp<RevolutionaryComponent>(uid))
+        if (HasComponentNamed(uid, RevolutionaryComponentName))
             return AntagonistKind.Revolutionary;
 
         if (IsKnownThief(uid))
@@ -767,7 +750,7 @@ public sealed class RobustaSyndicateDetectorSystem : EntitySystem
 
         foreach (var item in carried)
         {
-            if (HasComp<ThiefBeaconComponent>(item))
+            if (HasComponentNamed(item, ThiefBeaconComponentName))
                 return true;
 
             if (TryComp<MetaDataComponent>(item, out var meta) &&
