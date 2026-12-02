@@ -3,6 +3,7 @@ using Hexa.NET.ImGui;
 using static Hexa.NET.ImGui.ImGui;
 using RobustoClient.ImGui;
 using RobustoClient.ImGui.Theme;
+using RobustoClient.Systems.AutoPickup;
 using RobustoClient.Systems.ESP;
 
 namespace RobustoClient.UI.ImGui;
@@ -10,6 +11,21 @@ namespace RobustoClient.UI.ImGui;
 public sealed partial class CheatMenuImGui
 {
     private static float RowHeight() => RobustaImGuiScale.CardButton;
+    private const string InstantStoreTooltip = "Instant store upon pickup?";
+    private const string IgnoreLockedTooltip = "Ignore the Locked restriction for this category?";
+
+    // The labels are unique because RobustaImGuiWidgets.ToggleSwitch keys its animation on them.
+    private static readonly (PickupCategory Category, string Label, string? Tooltip)[] PickupCategoryRows =
+    [
+        (PickupCategory.Guns, "Guns", "Ranked by the damage of their base ammo."),
+        (PickupCategory.Melee, "Melee", "Only weapons at or above Minimum Melee."),
+        (PickupCategory.Ammo, "Ammo", "Only ammunition a gun you already carry can load. The max is per gun."),
+        (PickupCategory.Syndicate, "Syndicate Items", "Syndicate gear outside the gun and melee categories."),
+        (PickupCategory.Handcuffs, "Handcuffs", null),
+        (PickupCategory.Flash, "Flash", null),
+        (PickupCategory.Baton, "Baton", null),
+        (PickupCategory.Disabler, "Disabler", null)
+    ];
 
     private void DrawCombatTab() => DrawCardStack(
     [
@@ -215,8 +231,144 @@ public sealed partial class CheatMenuImGui
 
         new WidgetCard("##UtilityWindows", "WINDOWS", DrawWindowButtons),
 
+        new WidgetCard("##UtilityAutoPickup", "AUTO PICKUP", DrawAutoPickupCard),
+
         new WidgetCard("##UtilityAutomation", "BLUEPRINTS", DrawBlueprintPicker)
     ]);
+    private void DrawAutoPickupCard()
+    {
+        var settings = RobustaConfig.AutoPickup;
+
+        bool enabled = settings.Enabled;
+        if (RobustaImGuiWidgets.ToggleSwitch("Auto Pickup", ref enabled, "Grabs qualifying items the moment they are in reach."))
+        {
+            settings.Enabled = enabled;
+            MarkConfigDirty();
+        }
+
+        AutoPickupToggle("Priority", settings.Priority, value => settings.Priority = value,
+            "Swaps what is in the hands for a better item. Tries the backpack, then the belt, then the pockets, then drops it.");
+
+        AutoPickupToggle("Locked", settings.Locked, value => settings.Locked = value,
+            "Only the last locked player's items qualify, with a 5 second leniency after released.");
+
+        AutoPickupToggle("Held Item", settings.HeldItem, value => settings.HeldItem = value,
+            "Re-grabs an item you just dropped.");
+
+        AutoPickupToggle("Held Item Priority", settings.HeldItemPriority, value => settings.HeldItemPriority = value,
+            "Prefers your dropped item over anything else, ignoring Priority.");
+
+        Spacing();
+
+        float minimumMelee = settings.MinimumMelee;
+        if (RobustaImGuiWidgets.SliderRow("Minimum Melee", "##AutoPickupMinMelee", ref minimumMelee, 0f, 60f, "%.0f dmg", 1f))
+        {
+            settings.MinimumMelee = minimumMelee;
+            MarkConfigDirty();
+        }
+
+        float interval = settings.PickupInterval;
+        if (RobustaImGuiWidgets.SliderRow("Pickup Interval", "##AutoPickupInterval", ref interval, 0.15f, 2f, "%.2f s", 0.05f))
+        {
+            settings.PickupInterval = interval;
+            MarkConfigDirty();
+        }
+
+        float noise = settings.IntervalNoise;
+        if (RobustaImGuiWidgets.SliderRow("Interval Random Noise", "##AutoPickupNoise", ref noise, 0f, 1f, "%.2f s", 0.05f))
+        {
+            settings.IntervalNoise = noise;
+            MarkConfigDirty();
+        }
+
+        float firstPickup = settings.FirstPickupDelay;
+        if (RobustaImGuiWidgets.SliderRow("First Pickup", "##AutoPickupFirst", ref firstPickup, 0f, 5f, "%.2f s", 0.05f))
+        {
+            settings.FirstPickupDelay = firstPickup;
+            MarkConfigDirty();
+        }
+
+        Spacing();
+
+        if (!CollapsingHeader("ITEM CATEGORIES##AutoPickupCategories"))
+            return;
+
+        AutoPickupToggle("Always Equip Best", settings.AlwaysEquipBest, value => settings.AlwaysEquipBest = value,
+            "At a category's max, swaps the weakest carried item for a better one instead of storing it.");
+
+        AutoPickupToggle("Ammo Priority", settings.AmmoPriority, value => settings.AmmoPriority = value,
+            "Only swaps to a better gun when enough ammo for it is in reach or carried. Also collects that ammo.");
+
+        if (settings.AmmoPriority)
+        {
+            // Whole magazines only
+            float minMagazines = settings.MinMagazines;
+            if (RobustaImGuiWidgets.SliderRow("Min Magazines", "##AutoPickupMinMags", ref minMagazines, 0f, 6f, "%.0f", 1f))
+            {
+                settings.MinMagazines = (int)minMagazines;
+                MarkConfigDirty();
+            }
+        }
+
+        Spacing();
+
+        // The trailing controls are laid out here, so the toggle's hit box has to reserve their width.
+        float lineHeight = GetTextLineHeight();
+        float numberWidth = lineHeight * 3f;
+        float spacing = RobustaImGuiTheme.Metrics.ItemInnerSpacingX;
+        float trailingWidth = lineHeight * 2f + numberWidth + spacing * 3f;
+
+        foreach (var (category, label, tooltip) in PickupCategoryRows)
+        {
+            var entry = settings.For(category);
+            bool categoryEnabled = entry.Enabled;
+            bool store = entry.InstantStore;
+            bool ignore = entry.IgnoreLocked;
+            int cap = entry.Max;
+
+            bool changed = RobustaImGuiWidgets.ToggleSwitch(
+                label,
+                ref categoryEnabled,
+                tooltip,
+                trailingWidth: trailingWidth);
+
+            SameLine(0f, spacing);
+            changed |= RobustaImGuiWidgets.SmallCheckbox($"##instant_{label}", ref store, InstantStoreTooltip);
+
+            SameLine(0f, spacing);
+            changed |= RobustaImGuiWidgets.SmallCheckbox($"##ignorelocked_{label}", ref ignore, IgnoreLockedTooltip);
+
+            SameLine(0f, spacing);
+            SetNextItemWidth(numberWidth);
+
+            // A max of zero reads as inf.
+            int before = cap;
+            DragInt($"##max_{label}", ref cap, 0.1f, 0, 99, cap == 0 ? "inf" : "%d");
+            cap = Math.Clamp(cap, 0, 99);
+            changed |= cap != before;
+
+            if (!changed)
+                continue;
+
+            entry.Enabled = categoryEnabled;
+            entry.InstantStore = store;
+            entry.IgnoreLocked = ignore;
+            entry.Max = cap;
+            MarkConfigDirty();
+        }
+
+        RobustaImGuiWidgets.MutedTextWrapped("0 = unlimited, ammo is per each equipped weapon.");
+    }
+    // The value is a property, so it cannot be passed by ref.
+    private void AutoPickupToggle(string label, bool current, Action<bool> apply, string? tooltip = null)
+    {
+        bool value = current;
+        if (!RobustaImGuiWidgets.ToggleSwitch(label, ref value, tooltip))
+            return;
+
+        apply(value);
+        MarkConfigDirty();
+    }
 
     /// <summary>
     /// Dropdown of saved blueprints. Selecting one starts placement, nothing is built. The list is read

@@ -6,9 +6,12 @@ using System.Reflection;
 using FluentAssertions;
 using HarmonyLib;
 using RobustoClient.Patches;
+using RobustoClient.Reflection;
+using RobustoClient.Systems;
 using RobustoClient.Systems.AutoChem;
 using RobustoClient.Systems.Construction;
 using RobustoClient.Systems.Hacking;
+using Robust.Shared.GameObjects;
 using Xunit;
 
 namespace RobustoClient.Tests.Patches;
@@ -114,6 +117,80 @@ public class SolverAssemblyBoundaryTests
             asmName.Should().NotStartWith("Robust.Client", $"field {solverType.Name}.{field.Name} prevents headless instantiation");
             asmName.Should().NotStartWith("Content.Client", $"field {solverType.Name}.{field.Name} prevents headless instantiation");
         }
+    }
+}
+
+/// <summary>
+/// We compile against the space-station-14 submodule but load into whatever upstream the user runs, so a
+/// <c>typeof</c> or a direct member read on an upstream type is a latent crash on a fork. These pin the
+/// two routes that survive a namespace move and a field-to-property change.
+/// </summary>
+public class ForkDivergentMemberTests
+{
+    /// <summary>
+    /// <c>MobStateComponent.CurrentState</c> is a field upstream and a property on Goob, so a direct read
+    /// compiles to <c>ldfld</c> and throws <c>MissingFieldException</c> on Goob. That killed the aimbot and
+    /// target lock outright.
+    /// </summary>
+    [Fact]
+    public void AimSystem_ReadsLifeStateThroughTheSystem()
+    {
+        var filter = typeof(RobustaAimSystem)
+            .GetMethod("FilterEntity", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        filter.Should().NotBeNull();
+
+        var instructions = PatchProcessor.GetOriginalInstructions(filter!).ToList();
+
+        instructions.Any(instruction =>
+                instruction.operand is FieldInfo field &&
+                field.Name == "CurrentState" &&
+                field.DeclaringType == typeof(Content.Shared.Mobs.Components.MobStateComponent))
+            .Should().BeFalse("reading MobStateComponent.CurrentState directly throws MissingFieldException on Goob");
+
+        instructions.Any(instruction =>
+                instruction.operand is MethodInfo method &&
+                method.DeclaringType == typeof(Content.Shared.Mobs.Systems.MobStateSystem))
+            .Should().BeTrue("FilterEntity must read life state through MobStateSystem");
+    }
+
+    /// <summary>
+    /// <c>OrganComponent</c> moved from <c>Content.Shared.Body</c> to <c>Content.Shared.Body.Organ</c> on
+    /// Goob, so a <c>typeof</c> or a <c>HasComp&lt;T&gt;</c> bakes in the namespace and throws
+    /// <c>TypeLoadException</c> every frame. It must resolve by simple name instead.
+    /// </summary>
+    [Fact]
+    public void InventoryViewer_ResolvesOrganComponentBySimpleName()
+    {
+        var field = typeof(RobustaInventoryViewerSystem)
+            .GetField("OrganComponentType", BindingFlags.Static | BindingFlags.NonPublic);
+
+        field.Should().NotBeNull("the organ filter must go through a resolved Type, not a typeof");
+        field!.FieldType.Should().Be(typeof(Type));
+
+        PatchProcessor.GetOriginalInstructions(typeof(RobustaInventoryViewerSystem).TypeInitializer!)
+            .Any(instruction =>
+                instruction.operand is MethodInfo method &&
+                method.DeclaringType == typeof(Reflect) &&
+                method.Name == nameof(Reflect.FindTypeByName))
+            .Should().BeTrue("OrganComponent must be resolved by simple name so a namespace move cannot break it");
+
+        // The type can appear either as a Type operand or as a generic argument, so both are checked.
+        var addItem = typeof(RobustaInventoryViewerSystem)
+            .GetMethod("AddItem", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        addItem.Should().NotBeNull();
+
+        var instructions = PatchProcessor.GetOriginalInstructions(addItem!).ToList();
+
+        instructions.Any(instruction => instruction.operand is Type type && type.Name == "OrganComponent")
+            .Should().BeFalse("a typeof(OrganComponent) throws TypeLoadException on a fork that moved the namespace");
+
+        instructions.Any(instruction =>
+                instruction.operand is MethodInfo method &&
+                method.IsGenericMethod &&
+                method.GetGenericArguments().Any(arg => arg.Name == "OrganComponent"))
+            .Should().BeFalse("a HasComp<OrganComponent> bakes in the namespace and throws TypeLoadException on Goob");
     }
 }
 

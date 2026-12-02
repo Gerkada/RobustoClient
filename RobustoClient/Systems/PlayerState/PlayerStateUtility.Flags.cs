@@ -30,6 +30,13 @@ public sealed partial class PlayerStateUtility
             new MindCheck()
         ], PlayerStateData.Vitality),
 
+        // A player's body keeps its mind after death, so HasMind alone cannot tell a corpse from a
+        // living player. This is what lets the ESP keep a dead player marked as a player.
+        new PlayerFlagDefinition(PlayerFlag.IsDead,
+        [
+            new DeadCheck()
+        ], PlayerStateData.Vitality),
+
         new PlayerFlagDefinition(PlayerFlag.IsCommand,
         [
             new JobDepartmentCheck("Command")

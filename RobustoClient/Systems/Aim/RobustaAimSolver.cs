@@ -121,6 +121,45 @@ internal static class RobustaAimSolver
     public static bool WithinReach(MapCoordinates point, MapCoordinates origin, float range)
         => point.MapId == origin.MapId && (point.Position - origin.Position).LengthSquared() <= range * range;
 
+    /// <summary>Depth cap for <see cref="IsInChain"/>, so a malformed parent chain cannot spin.</summary>
+    private const int MaxParentDepth = 16;
+
+    /// <summary>
+    /// Whether <paramref name="hit"/> is <paramref name="root"/> or sits below it in the parent chain, such
+    /// as an item in its hands or a piece of worn equipment.
+    /// </summary>
+    /// <param name="parentOf">Resolves an entity's parent, or null when it has none.</param>
+    public static bool IsInChain(EntityUid hit, EntityUid root, Func<EntityUid, EntityUid?> parentOf)
+    {
+        if (hit == root)
+            return true;
+
+        for (var depth = 0; depth < MaxParentDepth; depth++)
+        {
+            if (parentOf(hit) is not { } parent)
+                return false;
+
+            if (parent == root)
+                return true;
+
+            hit = parent;
+        }
+
+        return false;
+    }
+
+    // A point already at or past the range is returned unchanged, so the throw reaches the max potential
+    // instead of trailing.
+    public static Vector2 ExtendAlongRay(Vector2 origin, Vector2 point, float range)
+    {
+        var delta = point - origin;
+        var length = delta.Length();
+        if (length <= MinRayLength || length >= range)
+            return point;
+
+        return origin + delta / length * range;
+    }
+
     /// <summary>
     /// Builds the line-of-sight ray from the shooter to an aim point.
     /// </summary>

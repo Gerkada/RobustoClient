@@ -14,6 +14,7 @@ public class RobustaAutoZoomSystem : LocalPlayerSystem
 
     private float _zoom = 1.5f;
     private bool _isEnabled = true; // Zoom enabled by default
+    public bool IsEnabled => _isEnabled;
 
     // Toggle method
     public void ToggleZoom()

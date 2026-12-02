@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using Robust.Client.Input;
+using RobustoClient.Systems.AutoPickup;
 
 namespace RobustoClient;
 
@@ -69,6 +70,9 @@ public static partial class RobustaConfig
 
     [KeybindConfig("Toggle ESP", command: "robusta.esp.toggle")]
     public static RobustaKeybind ToggleEspKey = new(Keyboard.Key.Unknown);
+
+    [KeybindConfig("Toggle Auto Pickup", command: "robusta.auto_pickup.toggle")]
+    public static RobustaKeybind ToggleAutoPickupKey = new(Keyboard.Key.Unknown);
 
     #endregion
 
@@ -141,6 +145,86 @@ public static partial class RobustaConfig
 
     /// <summary>Bullet speed used for prediction, 40 is the standard for most firearms.</summary>
     public static float DefaultProjectileSpeed = 40f;
+
+    #endregion
+
+    #region Auto pickup
+    public sealed class AutoPickupSettings
+    {
+        public bool Enabled { get; set; }
+
+        public bool Priority { get; set; }
+
+        // Only the last locked player's items qualify, for five seconds after the lock is released.
+        public bool Locked { get; set; }
+
+        public bool HeldItem { get; set; }
+
+        // Prefers the dropped item over anything else, ignoring Priority.
+        public bool HeldItemPriority { get; set; }
+
+        // Locked and Held Item bypass it.
+        public float MinimumMelee { get; set; } = 16f;
+
+        // The first grab is always instant.
+        public float PickupInterval { get; set; } = 0.15f;
+
+        // A value of 0.1 picks an interval between 0.05 s and 0.25 s when the base is 0.15 s.
+        public float IntervalNoise { get; set; }
+
+        // Zero is instant. Independent of PickupInterval, which only spaces out the grabs that follow.
+        public float FirstPickupDelay { get; set; }
+
+        // Off means a full category stops collecting.
+        public bool AlwaysEquipBest { get; set; }
+
+        // Without it a better gun with nothing to load it is refused in favour of the one already fed.
+        public bool AmmoPriority { get; set; }
+
+        // A full magazine already in the gun counts as one.
+        public int MinMagazines { get; set; } = 1;
+
+        public sealed class PickupCategorySettings
+        {
+            public bool Enabled { get; set; } = true;
+
+            // 0 is unlimited.
+            public int Max { get; set; }
+
+            public bool InstantStore { get; set; }
+
+            // Still collected from the general scan while Locked is on.
+            public bool IgnoreLocked { get; set; }
+
+            internal static PickupCategorySettings DefaultFor(PickupCategory category) => new()
+            {
+                InstantStore = category is PickupCategory.Ammo or PickupCategory.Syndicate or PickupCategory.Handcuffs
+            };
+        }
+
+        // A category the file omits is filled in by EnsureDefaults rather than left to throw.
+        public Dictionary<PickupCategory, PickupCategorySettings> Categories { get; set; } = DefaultCategories();
+
+        public PickupCategorySettings For(PickupCategory category) =>
+            Categories.TryGetValue(category, out var settings) ? settings : PickupCategorySettings.DefaultFor(category);
+
+        internal void EnsureDefaults()
+        {
+            Categories ??= new();
+            foreach (var category in Enum.GetValues<PickupCategory>())
+                Categories.TryAdd(category, PickupCategorySettings.DefaultFor(category));
+        }
+
+        private static Dictionary<PickupCategory, PickupCategorySettings> DefaultCategories()
+        {
+            var categories = new Dictionary<PickupCategory, PickupCategorySettings>();
+            foreach (var category in Enum.GetValues<PickupCategory>())
+                categories[category] = PickupCategorySettings.DefaultFor(category);
+            return categories;
+        }
+    }
+
+    public static AutoPickupSettings AutoPickup = new();
 
     #endregion
 

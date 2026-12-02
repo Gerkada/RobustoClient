@@ -30,6 +30,12 @@ public sealed class RobustaEspOverlay : Overlay
     internal const string NonPlayerMobRule = "IsNonPlayerMob";
 
     /// <summary>
+    /// ESP rule marking a dead player's body. Referenced by esp.yml, so it is a constant. A player's body
+    /// keeps its mind after death, so this is what keeps the player marking on a corpse.
+    /// </summary>
+    internal const string DeadPlayerRule = "IsDeadPlayer";
+
+    /// <summary>
     /// Component each rule cannot match without. The category index buckets by it, so a rule missing
     /// from this table runs for every entity in view, walls included, and each of those asks the
     /// player-state layer for a snapshot. The ESP tests assert the shipped rules are all covered.
@@ -38,6 +44,7 @@ public sealed class RobustaEspOverlay : Overlay
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["IsAlive"] = "MindContainer",
+            [DeadPlayerRule] = "MindContainer",
             ["IsAntag"] = "MindContainer",
             ["IsDetectedAntag"] = "MindContainer",
             ["IsClone"] = "MindContainer",
@@ -180,6 +187,13 @@ public sealed class RobustaEspOverlay : Overlay
                 : null);
 
         RegisterRule("IsAlive", uid => _playerState.GetSnapshot(uid).Flags.Has(PlayerFlag.HasMind));
+        // A dead player's body keeps its mind, so IsAlive alone would leave a corpse unmarked once the
+        // player switch is on. This keeps the player marking on the body after death.
+        RegisterRule(DeadPlayerRule, uid =>
+        {
+            var flags = _playerState.GetSnapshot(uid).Flags;
+            return flags.Has(PlayerFlag.HasMind) && flags.Has(PlayerFlag.IsDead);
+        });
         // A detected kind names the antagonist, so the generic ANTAG tag would only repeat it.
         RegisterRule("IsAntag", uid =>
         {

@@ -32,7 +32,8 @@ public static unsafe class RobustaImGuiManager
 
     public static bool AnyWindowVisible =>
         CheatMenu.IsOpen || Radar.IsOpen || RadarInfo.IsOpen ||
-        InventoryViewer.IsOpen || AutoChem.IsOpen || RadialMenu.IsActive;
+        InventoryViewer.IsOpen || AutoChem.IsOpen || RadialMenu.IsActive ||
+        QuickFeedback.HasContent;
 
     public static bool TryResolve<T>([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? instance) where T : class
     {
@@ -176,7 +177,13 @@ public static unsafe class RobustaImGuiManager
             return;
 
         while (context.Handle->CurrentWindowStack.Size > depth.Windows)
-            End();
+        {
+            var window = context.Handle->CurrentWindow;
+            if (window != null && (window->Flags & ImGuiWindowFlags.ChildWindow) != 0)
+                EndChild();
+            else
+                End();
+        }
 
         while (context.Handle->FontStack.Size > depth.Fonts)
             PopFont();
@@ -202,5 +209,8 @@ public static unsafe class RobustaImGuiManager
 
         if (RadialMenu.IsActive)
             RadialMenu.Draw();
+
+        if (QuickFeedback.HasContent)
+            QuickFeedback.Draw();
     }
 }

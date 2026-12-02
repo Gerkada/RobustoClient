@@ -30,7 +30,6 @@ public static class MeleePatch
     private static RobustaAimSystem? _aim;
 
     private static readonly MethodInfo? ClientLightAttackMethod = AccessTools.Method(typeof(MeleeWeaponSystem), "ClientLightAttack");
-    private static readonly MethodInfo? PlayMeleeWeaponAnimationMethod = AccessTools.Method(typeof(MeleeWeaponSystem), "PlayMeleeWeaponAnimation");
 
     private static IEntityManager EntMan => _entMan ??= IoCManager.Resolve<IEntityManager>();
     private static RobustaAimSystem Aim => _aim ??= EntMan.System<RobustaAimSystem>();
@@ -127,6 +126,13 @@ public static class MeleePatch
             var entityManager = IoCManager.Resolve<IEntityManager>();
             var timing = IoCManager.Resolve<IGameTiming>();
 
+            // MouseRotatorSystem runs inside prediction, and PredictTicks holds a live enumerator over the
+            // pending system-message queue while it replays past ticks. Raising a predictive event there
+            // mutates that queue mid-enumeration and throws "Collection was modified". Upstream only raises
+            // on the first-time-predicted tick, which runs after the replay loop, so match that.
+            if (!timing.IsFirstTimePredicted)
+                return true;
+
             var localPlayer = playerManager.LocalEntity;
             if (localPlayer == null) return true;
 
@@ -168,7 +174,15 @@ public static class MeleePatch
 
             var baseAngle = diff.ToAngle();
             var correctedAngle = new Angle(baseAngle.Theta + MathHelper.PiOver2);
-            xformSystem.SetWorldRotation(localPlayer.Value, correctedAngle);
+
+            // The server owns the rotation: a local SetWorldRotation is reconciled away on the next state
+            // update, and swallowing Update below stops the only code that raises the request. So the
+            // facing is sent as a predictive event and the mouse handler stays suppressed.
+            EntMan.RaisePredictiveEvent(new RequestMouseRotatorRotationEvent
+            {
+                Rotation = correctedAngle,
+                User = EntMan.GetNetEntity(localPlayer.Value),
+            });
 
             if (RobustaConfig.MeleeTriggerbotEnabled && weapon.HasValue && melee != null)
             {
@@ -178,7 +192,6 @@ public static class MeleePatch
                     var targetCoords = new EntityCoordinates(target.Value.Entity, Vector2.Zero);
 
                     ClientLightAttackMethod?.Invoke(meleeSystem, [localPlayer.Value, target.Value.Position, targetCoords, weapon.Value, melee]);
-                    PlayMeleeWeaponAnimationMethod?.Invoke(meleeSystem, [weapon.Value, melee, diff.ToAngle(), target.Value.Entity, false]);
 
                     melee.NextAttack = timing.CurTime + TimeSpan.FromSeconds(1.1 / melee.AttackRate);
                 }

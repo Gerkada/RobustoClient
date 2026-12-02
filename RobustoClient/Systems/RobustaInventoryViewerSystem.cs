@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Content.Shared.Body;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Utility;
+using RobustoClient.Reflection;
 using RobustoClient.Systems.Abstract;
 using RobustoClient.UI.ImGui;
 
@@ -26,6 +26,12 @@ public sealed class RobustaInventoryViewerSystem : EntitySystem
 {
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly RobustaSyndicateDetectorSystem _syndi = default!;
+
+    /// <summary>
+    /// <c>OrganComponent</c> lives in <c>Content.Shared.Body</c> upstream and in
+    /// <c>Content.Shared.Body.Organ</c> on Goob.
+    /// </summary>
+    private static readonly Type? OrganComponentType = Reflect.FindTypeByName("OrganComponent");
 
     public override void Initialize()
     {
@@ -133,7 +139,7 @@ public sealed class RobustaInventoryViewerSystem : EntitySystem
         if (!TryComp<MetaDataComponent>(uid, out var meta))
             return;
 
-        if (HasComp<OrganComponent>(uid))
+        if (OrganComponentType != null && HasComp(uid, OrganComponentType))
             return;
 
         var protoId = meta.EntityPrototype?.ID ?? "";
