@@ -3,6 +3,7 @@ using System.Linq;
 using FluentAssertions;
 using Robust.Client.Graphics;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Utility;
 using RobustoClient.Patches;
 using RobustoClient.Reflection;
 using Xunit;
@@ -164,5 +165,30 @@ public class SelfHealthBarTests : IDisposable
 
         SelfOverlayFilter.ShouldHideOwn(RobustaConfig.Esp.Health.Enabled, new EntityUid(1), new EntityUid(1))
             .Should().BeTrue();
+    }
+}
+
+public class SpriteGetFramePatchTests
+{
+    [Theory]
+    [InlineData("_RMC14/Interface/cm_job_icons.rsi", "/Textures/_RMC14/Interface/cm_job_icons.rsi")]
+    [InlineData("Textures/_RMC14/Interface/cm_job_icons.rsi", "/Textures/_RMC14/Interface/cm_job_icons.rsi")]
+    [InlineData("/Textures/Interface/Misc/job_icons.rsi", "/Textures/Interface/Misc/job_icons.rsi")]
+    public void NormalizeSpriteSpecifier_RootsRelativeRsiPaths(string inputPath, string expectedPath)
+    {
+        var spec = new SpriteSpecifier.Rsi(new ResPath(inputPath), "hudsquad_leader_a");
+
+        var normalized = (SpriteSpecifier.Rsi)SpriteGetFramePatch.NormalizeSpriteSpecifier(spec);
+
+        normalized.RsiPath.ToString().Should().Be(expectedPath);
+        normalized.RsiState.Should().Be("hudsquad_leader_a");
+    }
+
+    [Fact]
+    public void NormalizeSpriteSpecifier_LeavesTextureSpecifiersUntouched()
+    {
+        var spec = new SpriteSpecifier.Texture(new ResPath("Interface/foo.png"));
+
+        SpriteGetFramePatch.NormalizeSpriteSpecifier(spec).Should().BeSameAs(spec);
     }
 }

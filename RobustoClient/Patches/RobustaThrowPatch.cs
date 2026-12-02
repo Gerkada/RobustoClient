@@ -37,15 +37,15 @@ public static class RobustaThrowPatch
             var hook = ResolveHook();
             if (hook == null)
             {
-                Logger.GetSawmill("RobustaNet").Error($">>> [INIT] {HookTypeName} has no {HookMethodName}, throw aimbot disabled.");
+                MarseyLogger.Warn($">>> [INIT] {HookTypeName} has no {HookMethodName}, throw aimbot disabled.");
                 return true;
             }
 
             var prefix = new HarmonyMethod(typeof(RobustaThrowPatch).GetMethod(nameof(HandleInputCommandPrefix), BindingFlags.Static | BindingFlags.NonPublic));
             new Harmony("robusta.throw.hardcode").Patch(hook, prefix: prefix);
-            Logger.GetSawmill("RobustaNet").Info($">>> [INIT] SUCCESS! Throw aimbot hooked on {HookTypeName}.{HookMethodName}.");
+            MarseyLogger.Info($">>> [INIT] SUCCESS! Throw aimbot hooked on {HookTypeName}.{HookMethodName}.");
         }
-        catch (Exception e) { Logger.GetSawmill("RobustaNet").Error($">>> [INIT] Prepare crashed: {e.Message}"); }
+        catch (Exception e) { MarseyLogger.Warn($">>> [INIT] Prepare crashed: {e.Message}"); }
         return true;
     }
 

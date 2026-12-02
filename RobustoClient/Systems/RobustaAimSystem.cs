@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Content.Shared.CombatMode;
-using Content.Shared.Mobs;
 using Content.Shared.Mobs.Components;
+using Content.Shared.Mobs.Systems;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
 using Robust.Client.Input;
@@ -27,6 +27,7 @@ public class RobustaAimSystem : EntitySystem
     [Dependency] private readonly IPlayerManager _player = default!;
     
     [Dependency] private readonly RobustaFriendSystem _friend = default!;
+    [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
 
     private EntityUid? _lockedTarget;
@@ -258,7 +259,8 @@ public class RobustaAimSystem : EntitySystem
         if (!TryComp<MobStateComponent>(uid, out var state)) return false;
 
         // Critical targets stay valid, they are hittable once the shot names them in RequestShootEvent.Target.
-        if (state.CurrentState is MobState.Dead or MobState.Invalid) return false;
+        // CurrentState is a field upstream and a property on Goob, so read it through MobStateSystem.
+        if (_mobState.IsDead(uid, state) || _mobState.IsInvalidState(uid, state)) return false;
 
         if (_friend != null && _friend.IsFriend(uid)) return false;
         return true;

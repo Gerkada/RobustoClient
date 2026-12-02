@@ -7,6 +7,7 @@ using Content.Shared.Emag.Systems;
 using Content.Shared.FixedPoint;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mindshield.Components;
+using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Humanoid;
 using Content.Shared.Security;
@@ -15,6 +16,7 @@ using Content.Shared.StationRecords.Components;
 using Content.Shared.Store;
 using Content.Shared.Weapons.Melee.Components;
 using FluentAssertions;
+using HarmonyLib;
 using Robust.Shared.IoC;
 using Robust.Shared.Prototypes;
 using RobustoClient.Reflection;
@@ -156,6 +158,21 @@ public class DetectorTests
 
         typeof(MobStateSystem).GetMethod("IsDead").Should().NotBeNull();
         typeof(MobStateSystem).GetMethod("IsCritical").Should().NotBeNull();
+        typeof(MobStateSystem).GetMethod("IsInvalidState").Should().NotBeNull();
+
+        var currentStateField = typeof(MobStateComponent).GetField("CurrentState");
+        currentStateField.Should().NotBeNull();
+        var modMethods = typeof(RobustaAimSystem).Assembly
+            .GetTypes()
+            .Where(t => !t.ContainsGenericParameters)
+            .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetMethodBody() != null && !m.ContainsGenericParameters);
+
+        var fieldReaders = modMethods
+            .Where(m => PatchProcessor.ReadMethodBody(m).Any(il => ReferenceEquals(il.Value, currentStateField)))
+            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}");
+
+        fieldReaders.Should().BeEmpty();
     }
 
     [Fact]

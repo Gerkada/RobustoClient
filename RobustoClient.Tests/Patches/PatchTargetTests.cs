@@ -58,6 +58,16 @@ public class LocalPlayerOverlayFilterTests
     }
 
     [Fact]
+    public void SpriteGetFramePatchTarget_Resolves()
+    {
+        var target = SingleTarget(typeof(SpriteGetFramePatch));
+
+        target.Name.Should().Be("GetFrame");
+        target.GetParameters().Should().Contain(p => p.Name == "spriteSpec");
+        AssertAboveInlineThreshold(target);
+    }
+
+    [Fact]
     public void ThrowHookTarget_ResolvesAndExceedsInlineThreshold()
     {
         // Load the upstream assembly first so the by-name lookup cannot cache a miss.

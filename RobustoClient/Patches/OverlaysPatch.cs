@@ -3,8 +3,10 @@ using System.Reflection;
 using Content.Shared.Eye.Blinding.Components;
 using Content.Shared.StatusIcon;
 using HarmonyLib;
+using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
 using Robust.Client.Player;
+using Robust.Shared.Utility;
 using RobustoClient.Reflection;
 
 namespace RobustoClient.Patches;
@@ -175,7 +177,10 @@ internal static class SelfStatusIconPatch
     private static IEnumerable<MethodBase> TargetMethods()
     {
         var method = Reflect.GetMethod(
-            Reflect.FindTypeByName("StatusIconSystem"), "GetStatusIcons", ReflectOptions.Any);
+            Reflect.FindTypeByName("StatusIconSystem"),
+            "GetStatusIcons",
+            [typeof(EntityUid), typeof(MetaDataComponent)],
+            ReflectOptions.Any);
         if (method == null)
         {
             MarseyLogger.Warn(
@@ -200,4 +205,48 @@ internal static class SelfStatusIconPatch
     /// </summary>
     internal static bool ShouldHideOwnIcons(EntityUid uid, EntityUid? localPlayer) =>
         SelfOverlayFilter.ShouldHideOwn(RobustaConfig.Esp.Icons.Enabled, uid, localPlayer);
+}
+
+/// <summary>
+/// Prepends <see cref="SpriteSystem.TextureRoot"/> to relative RSI paths passed to
+/// <see cref="SpriteSystem.GetFrame"/>. Forks such as CMU define job-icon RSIs without a leading
+/// <c>/Textures/</c>, which works for <c>Frame0</c> but throws in <c>StatusIconOverlay</c> when
+/// <see cref="RobustaJobIconsSystem"/> enables job icons.
+/// </summary>
+[HarmonyPatch]
+internal static class SpriteGetFramePatch
+{
+    [HarmonyTargetMethods]
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        var method = Reflect.GetMethod(
+            typeof(SpriteSystem),
+            "GetFrame",
+            [typeof(SpriteSpecifier), typeof(TimeSpan), typeof(bool)],
+            ReflectOptions.Any)
+            ?? Reflect.GetMethod(typeof(SpriteSystem), "GetFrame", ReflectOptions.Any);
+
+        if (method == null)
+        {
+            MarseyLogger.Warn("[Overlays] SpriteSystem.GetFrame not found; relative status-icon RSIs may fail.");
+            yield break;
+        }
+
+        yield return method;
+    }
+
+    [HarmonyPrefix]
+    private static void Prefix(ref SpriteSpecifier spriteSpec) =>
+        spriteSpec = NormalizeSpriteSpecifier(spriteSpec);
+
+    internal static SpriteSpecifier NormalizeSpriteSpecifier(SpriteSpecifier spriteSpec)
+    {
+        if (spriteSpec is not SpriteSpecifier.Rsi rsi || rsi.RsiPath.IsRooted)
+            return spriteSpec;
+
+        var rooted = rsi.RsiPath.CanonPath.StartsWith("Textures/", StringComparison.OrdinalIgnoreCase)
+            ? rsi.RsiPath.ToRootedPath()
+            : SpriteSystem.TextureRoot / rsi.RsiPath;
+        return new SpriteSpecifier.Rsi(rooted, rsi.RsiState);
+    }
 }
