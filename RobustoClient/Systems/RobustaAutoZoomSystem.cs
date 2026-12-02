@@ -39,8 +39,11 @@ public class RobustaAutoZoomSystem : LocalPlayerSystem
         if (!_isEnabled || _player.LocalEntity == null)
             return;
 
-        if (!TryComp<EyeComponent>(_player.LocalEntity.Value, out var eyeComponent))
+        if (!TryComp<EyeComponent>(_player.LocalEntity.Value, out var eyeComponent) ||
+            eyeComponent.Eye == null)
+        {
             return;
+        }
 
         // HARD ZOOM LOCK: check and set our value every frame
         // so FOV changes don't reset it.
@@ -74,7 +77,8 @@ public class RobustaAutoZoomSystem : LocalPlayerSystem
 
         if (TryComp<EyeComponent>(target.Value, out var eyeComponent))
         {
-            eyeComponent.Eye.Zoom = eyeComponent.Zoom; // Reset to engine default
+            if (eyeComponent.Eye != null)
+                eyeComponent.Eye.Zoom = eyeComponent.Zoom; // Reset to engine default
             eyeComponent.NetSyncEnabled = true; // Return control to server
         }
     }

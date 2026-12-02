@@ -1,5 +1,8 @@
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Content.Shared.Security;
 using FluentAssertions;
 using Robust.Shared.GameObjects;
@@ -171,6 +174,26 @@ public class PlayerInfoTests
             .GetMethod("GetHeldInHand", BindingFlags.Instance | BindingFlags.Public)
             .Should()
             .NotBeNull("the version-tolerant lookup must stay public for the viewer to use");
+    }
+
+    [Fact]
+    public void AssemblyMetadata_DoesNotHardReferenceVersionFragileUpstreamTypes()
+    {
+        var assembly = typeof(ItemUtilitySystem).Assembly;
+        assembly.GetTypes().Should().NotBeEmpty();
+
+        using var stream = File.OpenRead(assembly.Location);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+
+        var referencedTypes = metadata.TypeReferences
+            .Select(handle => metadata.GetTypeReference(handle))
+            .Select(typeRef => metadata.GetString(typeRef.Name))
+            .ToList();
+
+        referencedTypes.Should().NotContain(
+            ["HeldEnumerator", "HeldEnumerable", "HandEnumerator", "HandEnumerable", "RatKingComponent"],
+            "referencing value-type hands enumerators or moved RatKingComponent crashes builds/forks before those upstream PRs");
     }
 
     [Fact]

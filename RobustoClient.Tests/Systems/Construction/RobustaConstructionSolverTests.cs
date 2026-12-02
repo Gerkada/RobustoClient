@@ -586,4 +586,98 @@ public class RobustaConstructionSolverTests
             new ConstructionActionStep(ConstructionActionKind.UseTool, "Use Cutting tool", "Cutting", 1, 1f, "missingWires"),
             new ConstructionActionStep(ConstructionActionKind.UseTool, "Use Screwing tool", "Screwing", 1, 1f, "start"));
     }
+
+    [Theory]
+    [InlineData("ReinforcedWallVisuals", 5, 1)]
+    [InlineData("ReinforcedWallVisuals", 4, 3)]
+    [InlineData("ReinforcedWallVisuals", 3, 5)]
+    [InlineData("ReinforcedWallVisuals", 2, 6)]
+    [InlineData("ReinforcedWallVisuals", 1, 7)]
+    [InlineData("ReinforcedWallVisuals", 0, 8)]
+    [InlineData("ShuttleWallVisuals", 5, 2)]
+    [InlineData("ShuttleWallVisuals", 4, 4)]
+    [InlineData("ShuttleWallVisuals", 3, 6)]
+    [InlineData("ShuttleWallVisuals", 2, 7)]
+    [InlineData("ShuttleWallVisuals", 1, 8)]
+    [InlineData("ShuttleWallVisuals", 0, 9)]
+    public void GetCompletedStepCount_MapsWallStageToFinishedSteps(string visualizer, int stage, int expected)
+    {
+        RobustaConstructionSolver.GetCompletedStepCount(visualizer, stage).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("ReinforcedWallVisuals", -1)]
+    [InlineData("ShuttleWallVisuals", -1)]
+    [InlineData(null, 3)]
+    [InlineData("UnknownVisuals", 3)]
+    public void GetCompletedStepCount_TreatsIntactOrUnknownAsNoProgress(string? visualizer, int stage)
+    {
+        RobustaConstructionSolver.GetCompletedStepCount(visualizer, stage).Should().Be(0);
+    }
+
+    private enum ReinforcedWallVisuals { DeconstructionStage }
+    private enum ShuttleWallVisuals { DeconstructionStage }
+    private enum UnrelatedVisuals { DeconstructionStage }
+
+    [Fact]
+    public void TryReadDeconstructionVisualizer_ResolvesEnumKeyByTypeName()
+    {
+        RobustaConstructionSolver.TryReadDeconstructionVisualizer(ReinforcedWallVisuals.DeconstructionStage)
+            .Should().Be("ReinforcedWallVisuals");
+        RobustaConstructionSolver.TryReadDeconstructionVisualizer(ShuttleWallVisuals.DeconstructionStage)
+            .Should().Be("ShuttleWallVisuals");
+        RobustaConstructionSolver.TryReadDeconstructionVisualizer(UnrelatedVisuals.DeconstructionStage)
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void SolveDeconstructPlan_MidEdgeSkipDoesNotSpillIntoSubsequentEdge()
+    {
+        var nodes = new Dictionary<string, IndexedGraphNode>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            ["start"] = new("start", EntityId: null, Edges: []),
+            ["girder"] = new(
+                "girder",
+                EntityId: "Girder",
+                Edges:
+                [
+                    new IndexedGraphEdge(
+                        "start",
+                        [
+                            new ConstructionActionStep(ConstructionActionKind.UseTool, "Unwrench", "Anchoring", 1, 1f, "start")
+                        ])
+                ]),
+            ["wall"] = new(
+                "wall",
+                EntityId: "WallReinforced",
+                Edges:
+                [
+                    new IndexedGraphEdge(
+                        "girder",
+                        [
+                            new ConstructionActionStep(ConstructionActionKind.UseTool, "Step 1", "Welding", 1, 1f, null),
+                            new ConstructionActionStep(ConstructionActionKind.UseTool, "Step 2", "Cutting", 1, 1f, null),
+                            new ConstructionActionStep(ConstructionActionKind.UseTool, "Step 3", "Prying", 1, 1f, "girder")
+                        ])
+                ])
+        };
+
+        var graph = new IndexedConstructionGraph("Wall", "start", nodes);
+        var solver = new RobustaConstructionSolver();
+        solver.LoadIndexedGraphs([graph], []);
+
+        var snapshot = new ConstructionTargetSnapshot(
+            PrototypeId: "WallReinforced",
+            GraphId: "Wall",
+            CurrentNode: "wall",
+            IsAnchored: true,
+            CompletedDeconstructSteps: 5);
+
+        var plan = solver.SolveDeconstructPlan(in snapshot);
+
+        plan.Should().NotBeNull();
+        plan!.Steps.Should().HaveCount(2);
+        plan.Steps[0].Description.Should().Be("Step 3");
+        plan.Steps[1].Description.Should().Be("Unwrench");
+    }
 }

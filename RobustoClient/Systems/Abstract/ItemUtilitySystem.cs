@@ -306,6 +306,32 @@ public sealed class ItemUtilitySystem : EntitySystem
         return null;
     }
 
+    /// <summary>
+    /// Held items on <paramref name="entity"/>, active hand first. Uses
+    /// <see cref="GetHeldInHand"/> instead of <see cref="SharedHandsSystem.EnumerateHeld"/>
+    /// because upstream's value-type <c>HeldEnumerator</c> crashes <c>Assembly.GetTypes()</c> on
+    /// servers built before SS14 PR #45091.
+    /// </summary>
+    public IEnumerable<EntityUid> EnumerateHeld(EntityUid entity) =>
+        TryComp<HandsComponent>(entity, out var hands) ? EnumerateHeld(entity, hands) : [];
+
+    /// <inheritdoc cref="EnumerateHeld(EntityUid)"/>
+    public IEnumerable<EntityUid> EnumerateHeld(EntityUid entity, HandsComponent hands)
+    {
+        var activeHand = hands.ActiveHandId;
+        if (activeHand != null && hands.Hands.ContainsKey(activeHand) && GetHeldInHand(entity, hands, activeHand) is { } activeHeld)
+            yield return activeHeld;
+
+        foreach (var handName in hands.Hands.Keys)
+        {
+            if (handName == activeHand)
+                continue;
+
+            if (GetHeldInHand(entity, hands, handName) is { } held)
+                yield return held;
+        }
+    }
+
     // --- Public Search API ---
 
     public List<ItemLocation> FindItems(ItemQuery query)
@@ -625,7 +651,8 @@ public sealed class ItemUtilitySystem : EntitySystem
             }
         }));
 
-        // 2. Target storage: the origin storage if recorded, else "belt", then "back".
+        // 2. Target storage: the origin storage if recorded, else "back", then "belt".
+        // The backpack is the default so dismantle output never displaces the belt the tools came from.
         // Stow via ClickEntity, not UseSlotNetworkMessage: the latter unequips the belt or backpack
         // when the server sees an empty active hand.
         EntityUid? primaryStorage = null;
@@ -657,15 +684,15 @@ public sealed class ItemUtilitySystem : EntitySystem
 
         if (primaryStorage == null && primarySlot == null)
         {
-            if (_inventory.TryGetSlotEntity(player, "belt", out var beltEnt) && beltEnt.HasValue && HasComp<StorageComponent>(beltEnt.Value))
-            {
-                primarySlot = "belt";
-                primaryStorage = beltEnt.Value;
-            }
-            else if (_inventory.TryGetSlotEntity(player, "back", out var backEnt) && backEnt.HasValue && HasComp<StorageComponent>(backEnt.Value))
+            if (_inventory.TryGetSlotEntity(player, "back", out var backEnt) && backEnt.HasValue && HasComp<StorageComponent>(backEnt.Value))
             {
                 primarySlot = "back";
                 primaryStorage = backEnt.Value;
+            }
+            else if (_inventory.TryGetSlotEntity(player, "belt", out var beltEnt) && beltEnt.HasValue && HasComp<StorageComponent>(beltEnt.Value))
+            {
+                primarySlot = "belt";
+                primaryStorage = beltEnt.Value;
             }
         }
 
@@ -821,10 +848,19 @@ public sealed class ItemUtilitySystem : EntitySystem
         return isWelder && isActivated;
     }
 
+    /// <summary>
+    /// Records where an item was drawn from, so stowing returns it to that container instead of the
+    /// default slot. Call this from every fetch path that bypasses <see cref="EnqueueFetchLocation"/>.
+    /// </summary>
+    public void RecordItemOrigin(EntityUid item, ItemSource source, string? slotOrHand, EntityUid? storageEntity)
+    {
+        if (source is ItemSource.Slot or ItemSource.Storage)
+            _itemOrigins[item] = (source, slotOrHand, storageEntity);
+    }
+
     private void EnqueueFetchLocation(EntityUid player, ItemLocation loc)
     {
-        if (loc.Source is ItemSource.Slot or ItemSource.Storage)
-            _itemOrigins[loc.Entity] = (loc.Source, loc.SlotOrHand, loc.StorageEntity);
+        RecordItemOrigin(loc.Entity, loc.Source, loc.SlotOrHand, loc.StorageEntity);
 
         switch (loc.Source)
         {
