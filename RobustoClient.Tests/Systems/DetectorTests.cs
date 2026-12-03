@@ -162,17 +162,30 @@ public class DetectorTests
 
         var currentStateField = typeof(MobStateComponent).GetField("CurrentState");
         currentStateField.Should().NotBeNull();
+        var colorHexMethods = typeof(Robust.Shared.Maths.Color)
+            .GetMethods(BindingFlags.Static | BindingFlags.Public)
+            .Where(m => m.Name is "TryFromHex" or "FromHex")
+            .ToArray();
+        colorHexMethods.Should().NotBeEmpty();
+
         var modMethods = typeof(RobustaAimSystem).Assembly
             .GetTypes()
             .Where(t => !t.ContainsGenericParameters)
             .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-            .Where(m => m.GetMethodBody() != null && !m.ContainsGenericParameters);
+            .Where(m => m.GetMethodBody() != null && !m.ContainsGenericParameters)
+            .ToArray();
 
         var fieldReaders = modMethods
             .Where(m => PatchProcessor.ReadMethodBody(m).Any(il => ReferenceEquals(il.Value, currentStateField)))
             .Select(m => $"{m.DeclaringType?.Name}.{m.Name}");
 
         fieldReaders.Should().BeEmpty();
+
+        var colorHexCallers = modMethods
+            .Where(m => PatchProcessor.ReadMethodBody(m).Any(il => il.Value is MethodInfo mi && colorHexMethods.Contains(mi)))
+            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}");
+
+        colorHexCallers.Should().BeEmpty("Color.TryFromHex/FromHex switched to ReadOnlySpan<char> across RobustToolbox versions");
     }
 
     [Fact]

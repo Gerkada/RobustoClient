@@ -90,10 +90,10 @@ public static class ReflectConvert
 
         if (target == typeof(Color))
         {
-            if (!ThemeHex.TryParse(text, out var vector))
+            if (!ThemeHex.TryParseColor(text, out var color))
                 return false;
 
-            coerced = new Color(vector.X, vector.Y, vector.Z, vector.W);
+            coerced = color;
             return true;
         }
 

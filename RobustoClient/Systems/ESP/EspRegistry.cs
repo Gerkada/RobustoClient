@@ -251,7 +251,7 @@ public sealed class EspRegistry
             def.Priority = prio;
 
         if (mapping.TryGet("color", out ValueDataNode? colorNode))
-            def.Color = Color.FromHex(colorNode.Value, Color.White);
+            def.Color = ImGui.Theme.ThemeHex.TryParseColor(colorNode.Value, out var parsed) ? parsed : Color.White;
 
         if (mapping.TryGet("colorFrom", out ValueDataNode? colorFromNode))
             def.ColorFrom = colorFromNode.Value;

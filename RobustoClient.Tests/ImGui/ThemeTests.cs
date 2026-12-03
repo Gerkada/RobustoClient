@@ -565,6 +565,32 @@ public class ThemeJsonTests
         ThemeHex.Format(color).Should().Be(hex);
     }
 
+    [Theory]
+    [InlineData("#ABC", 0xAA, 0xBB, 0xCC, 255)]
+    [InlineData("#FFF8", 255, 255, 255, 0x88)]
+    [InlineData("#0E1016", 0x0E, 0x10, 0x16, 255)]
+    [InlineData("0E101680", 0x0E, 0x10, 0x16, 0x80)]
+    public void TryParseColor_ReadsShortAndFullHex(string text, byte r, byte g, byte b, byte a)
+    {
+        ThemeHex.TryParseColor(text, out var color).Should().BeTrue();
+
+        color.RByte.Should().Be(r);
+        color.GByte.Should().Be(g);
+        color.BByte.Should().Be(b);
+        color.AByte.Should().Be(a);
+    }
+
+    [Theory]
+    [InlineData("#GGGGGG")]
+    [InlineData("#12345")]
+    [InlineData("#12")]
+    [InlineData("not-a-color")]
+    [InlineData(null)]
+    public void TryParseColor_RejectsInvalidInput(string? text)
+    {
+        ThemeHex.TryParseColor(text, out _).Should().BeFalse();
+    }
+
     [Fact]
     public void WriteThenParse_RoundTripsEveryToken()
     {

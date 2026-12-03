@@ -209,12 +209,12 @@ public static partial class RobustaConfig
                     continue;
 
                 if (RoleColors.TryGetValue(key, out var hex) &&
-                    Robust.Shared.Maths.Color.TryFromHex(hex, out var parsed))
+                    ImGui.Theme.ThemeHex.TryParseColor(hex, out var parsed))
                 {
                     return parsed;
                 }
 
-                return Robust.Shared.Maths.Color.TryFromHex(defaultHex, out var fallback) ? fallback : null;
+                return ImGui.Theme.ThemeHex.TryParseColor(defaultHex, out var fallback) ? fallback : null;
             }
 
             return null;
@@ -271,7 +271,7 @@ public static partial class RobustaConfig
                 return cached.Parsed;
             }
 
-            var parsed = Robust.Shared.Maths.Color.TryFromHex(config.Color, out var value) ? value : fallback;
+            var parsed = ImGui.Theme.ThemeHex.TryParseColor(config.Color, out var value) ? value : fallback;
             _colorCache[feature] = (config.Color, parsed);
             return parsed;
         }

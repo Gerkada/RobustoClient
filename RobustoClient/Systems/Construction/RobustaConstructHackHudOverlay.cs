@@ -59,7 +59,7 @@ public sealed class RobustaConstructHackHudOverlay : Overlay
     {
         // High-contrast Magenta/HotPink + Gold diamond & target ring so the active build item is
         // immediately distinguishable from the cyan/orange square blueprint tile previews.
-        var primaryColor = Color.FromHex("#FF2A85");
+        var primaryColor = new Color((byte)0xFF, (byte)0x2A, (byte)0x85);
         var secondaryColor = Color.Gold;
 
         // 1. Soft filled circle & outer ring
