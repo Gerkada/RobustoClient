@@ -243,6 +243,28 @@ public unsafe class ImGuiInputBridgeTests : IDisposable
     }
 
     [Fact]
+    public void UnwindFrame_ClosesAChildLeftOpenByAThrowingDraw()
+    {
+        SetupHeadlessImGuiContext();
+
+        // The crash this pins: a draw that throws inside BeginChild leaves a child on the window stack.
+        // Unwinding with End() there asserts "Must call EndChild() and not End()!" and kills the host.
+        Hexa.NET.ImGui.ImGui.NewFrame();
+        var depth = RobustaImGuiManager.CurrentStackDepthForTests();
+
+        Hexa.NET.ImGui.ImGui.Begin("ParentWin");
+        Hexa.NET.ImGui.ImGui.BeginChild("ThrowingChild", Vector2.Zero, ImGuiChildFlags.AutoResizeY);
+        RobustaImGuiManager.UnwindFrame(depth);
+
+        // Render() would abort the host here if the child were still open.
+        Hexa.NET.ImGui.ImGui.Render();
+
+        // The next frame must start cleanly.
+        Hexa.NET.ImGui.ImGui.NewFrame();
+        Hexa.NET.ImGui.ImGui.Render();
+    }
+
+    [Fact]
     public void UnwindFrame_RestoresTheFontStackToItsRecordedDepth()
     {
         SetupHeadlessImGuiContext();
@@ -262,5 +284,34 @@ public unsafe class ImGuiInputBridgeTests : IDisposable
 
         // Render() would abort on an unbalanced font stack.
         Hexa.NET.ImGui.ImGui.Render();
+    }
+
+    [Fact]
+    public void QuickFeedbackToast_DoesNotCountAsInteractiveWindowOrHideMenuReopenEdge()
+    {
+        SetupHeadlessImGuiContext();
+        CloseAllWindows();
+        QuickFeedback.Clear();
+
+        try
+        {
+            QuickFeedback.Toggle("Auto Pickup", true);
+
+            QuickFeedback.HasContent.Should().BeTrue();
+            RobustaImGuiManager.AnyWindowVisible.Should().BeFalse("passive toast strips must not intercept game input");
+
+            ImGuiInputBridge.OnWindowVisibilityChanged(false);
+            ImGuiInputBridge.ConsumeVisibilityEdge();
+
+            RobustaImGuiManager.CheatMenu.IsOpen = true;
+            RobustaImGuiManager.AnyWindowVisible.Should().BeTrue();
+            ImGuiInputBridge.OnWindowVisibilityChanged(true);
+            ImGuiInputBridge.JustBecameVisible.Should().BeTrue("a fading toast must not swallow the menu reopen transition");
+        }
+        finally
+        {
+            QuickFeedback.Clear();
+            CloseAllWindows();
+        }
     }
 }

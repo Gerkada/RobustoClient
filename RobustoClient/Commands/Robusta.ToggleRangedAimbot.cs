@@ -1,5 +1,6 @@
 using Content.Shared.Administration;
 using Robust.Shared.Console;
+using RobustoClient.UI.ImGui;
 
 namespace RobustoClient.Commands;
 
@@ -15,6 +16,7 @@ public class ToggleRangedAimbotCommand : IConsoleCommand
         RobustaConfig.RangedAimbotEnabled = !RobustaConfig.RangedAimbotEnabled;
         RobustaConfig.Save();
 
+        QuickFeedback.Toggle("Ranged Aimbot", RobustaConfig.RangedAimbotEnabled);
         shell.WriteLine($"[Robusta] Ranged aimbot {(RobustaConfig.RangedAimbotEnabled ? "enabled" : "disabled")}.");
     }
 }

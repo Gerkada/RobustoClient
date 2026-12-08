@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using Content.Shared.Body;
+using System.Diagnostics.CodeAnalysis;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Utility;
+using RobustoClient.Reflection;
 using RobustoClient.Systems.Abstract;
 using RobustoClient.UI.ImGui;
 
@@ -26,6 +27,12 @@ public sealed class RobustaInventoryViewerSystem : EntitySystem
 {
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly RobustaSyndicateDetectorSystem _syndi = default!;
+
+    /// <summary>
+    /// <c>OrganComponent</c> lives in <c>Content.Shared.Body</c> upstream and in
+    /// <c>Content.Shared.Body.Organ</c> on Goob.
+    /// </summary>
+    private static readonly Type? OrganComponentType = Reflect.FindTypeByName("OrganComponent");
 
     public override void Initialize()
     {
@@ -119,31 +126,77 @@ public sealed class RobustaInventoryViewerSystem : EntitySystem
     }
 
     /// <summary>
+    /// Collects carried item UIDs into caller-provided buffers without building UI strings or metadata.
+    /// </summary>
+    public void CollectInventoryUids(EntityUid target, List<EntityUid> results, HashSet<EntityUid> scanned)
+    {
+        results.Clear();
+        scanned.Clear();
+
+        if (!TryComp<ContainerManagerComponent>(target, out var containers))
+            return;
+
+        foreach (var (containerId, container) in containers.Containers)
+        {
+            if (!ShouldListContainer(containerId))
+                continue;
+
+            foreach (var contained in container.ContainedEntities)
+                CollectUidRecursive(contained, results, scanned, 0);
+        }
+    }
+
+    private void CollectUidRecursive(EntityUid uid, List<EntityUid> results, HashSet<EntityUid> scanned, int depth)
+    {
+        if (!ShouldCollectItem(uid, scanned, out _))
+            return;
+
+        results.Add(uid);
+        if (depth >= 6 || !TryComp<ContainerManagerComponent>(uid, out var manager))
+            return;
+
+        foreach (var (containerId, container) in manager.Containers)
+        {
+            if (!ShouldListContainer(containerId))
+                continue;
+
+            foreach (var ent in container.ContainedEntities)
+                CollectUidRecursive(ent, results, scanned, depth + 1);
+        }
+    }
+
+    /// <summary>
     /// Whether a container holds possessions rather than UI. The action bar is a set of button
     /// entities, so listing it would fill the window with actions. Pure so it is testable.
     /// </summary>
     internal static bool ShouldListContainer(string containerId) =>
         !containerId.Equals("actions", StringComparison.OrdinalIgnoreCase);
 
+    private bool ShouldCollectItem(
+        EntityUid uid,
+        HashSet<EntityUid> scanned,
+        [NotNullWhen(true)] out MetaDataComponent? meta)
+    {
+        meta = null;
+        if (!scanned.Add(uid) || !TryComp(uid, out meta))
+            return false;
+
+        if (OrganComponentType != null && HasComp(uid, OrganComponentType))
+            return false;
+
+        var protoId = meta.EntityPrototype?.ID ?? "";
+        return protoId != "VirtualItem" &&
+               protoId != "ActionDummy" &&
+               !protoId.StartsWith("Action") &&
+               meta.EntityName != "VIRTUAL ITEM YOU SHOULD NOT SEE THIS";
+    }
+
     private void AddItem(EntityUid uid, string containerName, List<InventoryEntry> results, HashSet<EntityUid> scanned, int depth)
     {
-        if (!scanned.Add(uid))
-            return;
-
-        if (!TryComp<MetaDataComponent>(uid, out var meta))
-            return;
-
-        if (HasComp<OrganComponent>(uid))
+        if (!ShouldCollectItem(uid, scanned, out var meta))
             return;
 
         var protoId = meta.EntityPrototype?.ID ?? "";
-
-        // Skip internal engine entities and UI action buttons
-        if (protoId == "VirtualItem" ||
-            protoId == "ActionDummy" ||
-            protoId.StartsWith("Action") ||
-            meta.EntityName == "VIRTUAL ITEM YOU SHOULD NOT SEE THIS")
-            return;
 
         // 1. Contraband severity comes straight off the item.
         string severity = "";

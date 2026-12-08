@@ -1,6 +1,7 @@
 using RobustoClient.Systems;
 using Content.Shared.Administration;
 using Robust.Shared.Console;
+using RobustoClient.UI.ImGui;
 
 namespace RobustoClient.Commands;
 
@@ -27,5 +28,6 @@ public class AntislipSetEnabled: IConsoleCommand
 
         var sys = IoCManager.Resolve<IEntitySystemManager>().GetEntitySystem<RobustaAntiSlipSystem>();
         sys.SetEnabled(enabled);
+        QuickFeedback.Toggle("No Slip", enabled);
     }
 }

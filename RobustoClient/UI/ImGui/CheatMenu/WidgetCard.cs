@@ -24,8 +24,12 @@ public sealed partial class CheatMenuImGui
 {
     private void Toggle(string label, ref bool value, string? tooltip = null)
     {
-        if (RobustaImGuiWidgets.ToggleSwitch(label, ref value, tooltip))
-            MarkConfigDirty();
+        if (!RobustaImGuiWidgets.ToggleSwitch(label, ref value, tooltip))
+            return;
+
+        MarkConfigDirty();
+        
+        QuickFeedback.Toggle(label, value);
     }
 
     private void Slider(string label, string id, ref float value, float min, float max, string format, float step = 0f)

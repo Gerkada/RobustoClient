@@ -38,6 +38,7 @@ public class RobustaSpinSystem : EntitySystem
             RaisePredictiveEvent(new RequestMouseRotatorRotationEvent()
             {
                 Rotation = angle,
+                User = GetNetEntity(player.Value),
             });
 
             return;
@@ -50,7 +51,8 @@ public class RobustaSpinSystem : EntitySystem
         // Send packet to server
         RaisePredictiveEvent(new RequestMouseRotatorRotationEvent
         {
-            Rotation = angle
+            Rotation = angle,
+            User = GetNetEntity(player.Value),
         });
     }
 }

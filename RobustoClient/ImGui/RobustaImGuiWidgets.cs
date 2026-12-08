@@ -154,11 +154,38 @@ public static class RobustaImGuiWidgets
     }
 
     /// <summary>Toggle row laid out as <c>[indicator] Label</c>, returns true when the value changed.</summary>
+    /// <param name="trailingWidth">
+    /// Room to leave on the right for controls the caller draws afterwards with <c>SameLine</c>, so a
+    /// click on those does not toggle the row.
+    /// </param>
     public static bool ToggleSwitch(
         string label,
         ref bool value,
         string? tooltip = null,
-        bool disabled = false)
+        bool disabled = false,
+        float trailingWidth = 0f) =>
+        ToggleSwitchCore(label, ref value, trailingWidth, tooltip, disabled);
+
+    /// <summary>Checkbox sized to one line, for controls that sit beside a <see cref="ToggleSwitch"/>.</summary>
+    public static bool SmallCheckbox(string id, ref bool value, string? tooltip = null)
+    {
+        PushStyleVar(ImGuiStyleVar.FramePadding, Vector2.Zero);
+        bool changed = Checkbox(id, ref value);
+        PopStyleVar();
+
+        if (IsItemHovered() && !string.IsNullOrEmpty(tooltip))
+            SetTooltip(tooltip);
+
+        return changed;
+    }
+
+    // trailingWidth reserves room on the right for a control the caller draws afterwards.
+    private static bool ToggleSwitchCore(
+        string label,
+        ref bool value,
+        float trailingWidth,
+        string? tooltip,
+        bool disabled)
     {
         var drawList = GetWindowDrawList();
         var pos = GetCursorScreenPos();
@@ -172,7 +199,10 @@ public static class RobustaImGuiWidgets
         var boxMax = boxMin + new Vector2(boxSize, boxSize);
         float labelX = boxMax.X + RobustaImGuiTheme.Metrics.ItemInnerSpacingX;
 
-        InvisibleButton($"##toggle_{label}", new Vector2(MathF.Max(availWidth, boxSize + 40f), rowHeight));
+        // The hit box stops short of the trailing control, so a click on the number does not toggle.
+        float hitWidth = MathF.Max(availWidth - trailingWidth, boxSize + 40f);
+
+        InvisibleButton($"##toggle_{label}", new Vector2(hitWidth, rowHeight));
         bool clicked = !disabled && IsItemClicked();
         bool hovered = IsItemHovered() && !disabled;
 
@@ -194,7 +224,7 @@ public static class RobustaImGuiWidgets
         {
             drawList.AddRectFilled(
                 pos,
-                pos + new Vector2(availWidth, rowHeight),
+                pos + new Vector2(hitWidth, rowHeight),
                 RobustaImGuiTheme.ColU32(new Vector4(1f, 1f, 1f, 0.03f)),
                 RobustaImGuiTheme.Metrics.FrameRounding);
         }
@@ -220,7 +250,7 @@ public static class RobustaImGuiWidgets
         if (disabled)
             labelColor = Vector4.Lerp(labelColor, RobustaImGuiTheme.BgControl, 0.5f);
 
-        drawList.AddText(new Vector2(labelX, textY), RobustaImGuiTheme.ColU32(labelColor), label);
+        drawList.AddText(new Vector2(labelX, textY), RobustaImGuiTheme.ColU32(labelColor), VisibleLabel(label));
 
         return clicked;
     }
@@ -473,6 +503,26 @@ public static class RobustaImGuiWidgets
         drawList.AddText(textPos, RobustaImGuiTheme.ColU32(hovered ? hoverText : idleText), glyph);
 
         return pressed;
+    }
+
+    /// <summary>Draws text with a 4-direction dark outline for readability over game scenes.</summary>
+    public static void AddOutlinedText(
+        ImDrawListPtr drawList,
+        Vector2 position,
+        string text,
+        Vector4 color,
+        float alpha = 1f,
+        float offset = 1f)
+    {
+        var outline = new Vector4(0f, 0f, 0f, 0.6f * alpha);
+        var fill = new Vector4(color.X, color.Y, color.Z, color.W * alpha);
+        uint outlineCol = RobustaImGuiTheme.ColU32(outline);
+
+        drawList.AddText(position + new Vector2(-offset, 0f), outlineCol, text);
+        drawList.AddText(position + new Vector2(offset, 0f), outlineCol, text);
+        drawList.AddText(position + new Vector2(0f, -offset), outlineCol, text);
+        drawList.AddText(position + new Vector2(0f, offset), outlineCol, text);
+        drawList.AddText(position, RobustaImGuiTheme.ColU32(fill), text);
     }
 
     private static bool PushButtonPaddingIfNeeded(string label, Vector2 size)

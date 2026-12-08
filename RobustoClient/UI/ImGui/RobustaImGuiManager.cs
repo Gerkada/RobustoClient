@@ -34,6 +34,9 @@ public static unsafe class RobustaImGuiManager
         CheatMenu.IsOpen || Radar.IsOpen || RadarInfo.IsOpen ||
         InventoryViewer.IsOpen || AutoChem.IsOpen || RadialMenu.IsActive;
 
+    /// <summary>True when either an interactive window or a passive toast strip needs rendering.</summary>
+    private static bool HasRenderContent => AnyWindowVisible || QuickFeedback.HasContent;
+
     public static bool TryResolve<T>([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? instance) where T : class
     {
         if (IoCManager.Instance != null && IoCManager.Instance.TryResolveType(out instance))
@@ -109,10 +112,12 @@ public static unsafe class RobustaImGuiManager
         RadialMenu.PollHold(inputMan, uiMan);
 
         bool anyVisible = AnyWindowVisible;
-        if (!anyVisible && !_wasAnyWindowVisible)
+        bool hasContent = HasRenderContent;
+        bool visibilityChanged = anyVisible != _wasAnyWindowVisible;
+        if (!hasContent && !visibilityChanged)
             return;
 
-        if (anyVisible != _wasAnyWindowVisible)
+        if (visibilityChanged)
         {
             _wasAnyWindowVisible = anyVisible;
             ImGuiInputBridge.OnWindowVisibilityChanged(anyVisible);
@@ -142,7 +147,7 @@ public static unsafe class RobustaImGuiManager
         }
 
         Render();
-        if (anyVisible)
+        if (hasContent)
             _renderer!.RenderDrawData(GetDrawData());
 
         // One-shot: only the first frame after reopening sees this as true.
@@ -176,7 +181,13 @@ public static unsafe class RobustaImGuiManager
             return;
 
         while (context.Handle->CurrentWindowStack.Size > depth.Windows)
-            End();
+        {
+            var window = context.Handle->CurrentWindow;
+            if (window != null && (window->Flags & ImGuiWindowFlags.ChildWindow) != 0)
+                EndChild();
+            else
+                End();
+        }
 
         while (context.Handle->FontStack.Size > depth.Fonts)
             PopFont();
@@ -202,5 +213,8 @@ public static unsafe class RobustaImGuiManager
 
         if (RadialMenu.IsActive)
             RadialMenu.Draw();
+
+        if (QuickFeedback.HasContent)
+            QuickFeedback.Draw();
     }
 }

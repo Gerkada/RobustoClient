@@ -8,6 +8,7 @@ namespace RobustoClient.Systems.PlayerState;
 public readonly record struct PlayerFlag(string Id)
 {
     public static readonly PlayerFlag HasMind = new("HasMind");
+    public static readonly PlayerFlag IsDead = new("IsDead");
     public static readonly PlayerFlag IsCommand = new("IsCommand");
     public static readonly PlayerFlag IsSecurity = new("IsSecurity");
     public static readonly PlayerFlag IsSyndicate = new("IsSyndicate");
@@ -25,7 +26,7 @@ public readonly record struct PlayerFlag(string Id)
     /// <summary>Every flag the utility registers by default. Used by the registration test.</summary>
     public static readonly PlayerFlag[] Defaults =
     [
-        HasMind, IsCommand, IsSecurity, IsSyndicate, HasNoSlips, HasWeapon,
+        HasMind, IsDead, IsCommand, IsSecurity, IsSyndicate, HasNoSlips, HasWeapon,
         HasSyndicateGear, HasStolenGear, HasDangerousChemicals, HasMedicalGear, IsThief,
         IsWanted, IsEmagged, IsAntagonist
     ];
@@ -39,6 +40,7 @@ public static class PlayerFlags
     public static class Vitality
     {
         public static readonly PlayerFlag HasMind = PlayerFlag.HasMind;
+        public static readonly PlayerFlag IsDead = PlayerFlag.IsDead;
     }
 
     public static class Command

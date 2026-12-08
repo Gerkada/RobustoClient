@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Reflection.Emit;
 using Content.Shared.Eye.Blinding.Components;
 using Content.Shared.StatusIcon;
 using HarmonyLib;
@@ -133,34 +134,162 @@ internal static class SelfOverlayFilter
 
 /// <summary>
 /// Skips the health bar the local player would draw on itself while the Health Bars switch is on and
-/// Show Own Icons is off.
+/// Show Own Icons is off. Supports legacy forks with <c>CalcProgress</c>; newer upstream draws inline
+/// and is handled by <see cref="SelfHealthBarDrawPatch"/>.
 /// </summary>
 [HarmonyPatch]
 internal static class SelfHealthBarPatch
 {
+    internal static MethodBase? ResolveLegacyTarget() =>
+        Reflect.GetMethod(Reflect.FindTypeByName("EntityHealthBarOverlay"), "CalcProgress", ReflectOptions.Any);
+
     [HarmonyTargetMethods]
     private static IEnumerable<MethodBase> TargetMethods()
     {
+        var method = ResolveLegacyTarget();
+        if (method != null)
+            yield return method;
+    }
+
+    [HarmonyPrefix]
+    private static bool Prefix(EntityUid uid, ref (float ratio, bool inCrit)? __result)
+    {
+        if (!SelfHealthBarDrawPatch.ShouldHideOwnHealthBar(uid))
+            return true;
+
+        // A null progress makes the upstream draw loop skip this entity.
+        __result = null;
+        return false;
+    }
+}
+
+/// <summary>
+/// Fallback for newer upstream builds where <c>EntityHealthBarOverlay.CalcProgress</c> was removed and
+/// <c>Draw</c> loops over <c>EntityQueryEnumerator&lt;...&gt;.MoveNext(out var uid, ...)</c> inline.
+/// </summary>
+[HarmonyPatch]
+internal static class SelfHealthBarDrawPatch
+{
+    public static bool ShouldHideOwnHealthBar(EntityUid uid) =>
+        SelfOverlayFilter.ShouldHideOwn(RobustaConfig.Esp.Health.Enabled, uid, SelfOverlayFilter.LocalPlayer);
+
+    [HarmonyTargetMethods]
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        if (SelfHealthBarPatch.ResolveLegacyTarget() != null)
+            yield break;
+
         var method = Reflect.GetMethod(
-            Reflect.FindTypeByName("EntityHealthBarOverlay"), "CalcProgress", ReflectOptions.Any);
+            Reflect.FindTypeByName("EntityHealthBarOverlay"), "Draw", ReflectOptions.Any);
         if (method == null)
         {
             MarseyLogger.Warn(
-                "[Overlays] EntityHealthBarOverlay.CalcProgress not found; the health bar will draw on the local player.");
+                "[Overlays] EntityHealthBarOverlay.Draw/CalcProgress not found; the health bar will draw on the local player.");
             yield break;
         }
 
         yield return method;
     }
 
-    [HarmonyPrefix]
-    private static bool Prefix(EntityUid uid, ref (float ratio, bool inCrit)? __result)
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
     {
-        if (!SelfOverlayFilter.ShouldHideOwn(RobustaConfig.Esp.Health.Enabled, uid, SelfOverlayFilter.LocalPlayer))
-            return true;
+        var codes = new List<CodeInstruction>(instructions);
+        var callIndex = codes.FindIndex(IsEntityQueryMoveNextCall);
+        if (callIndex == -1 || callIndex + 1 >= codes.Count)
+            return codes;
 
-        // A null progress makes the upstream draw loop skip this entity.
-        __result = null;
+        var moveNext = (MethodInfo)codes[callIndex].operand;
+        var queryLoadIndex = callIndex - 1 - moveNext.GetParameters().Length;
+        var uidLoadIndex = queryLoadIndex + 1;
+        if (queryLoadIndex < 0 || !TryLoadLocalFromAddress(codes[uidLoadIndex], out var loadUid))
+            return codes;
+
+        if (!TryFindLoopBodyStart(codes, callIndex, out var bodyIndex))
+            return codes;
+
+        var condLabel = codes[queryLoadIndex].labels.Count > 0
+            ? codes[queryLoadIndex].labels[0]
+            : il.DefineLabel();
+        if (!codes[queryLoadIndex].labels.Contains(condLabel))
+            codes[queryLoadIndex].labels.Add(condLabel);
+
+        var hideMethod = AccessTools.Method(typeof(SelfHealthBarDrawPatch), nameof(ShouldHideOwnHealthBar));
+        var injected = new[]
+        {
+            loadUid,
+            new CodeInstruction(OpCodes.Call, hideMethod),
+            new CodeInstruction(OpCodes.Brtrue, condLabel),
+        };
+
+        injected[0].labels.AddRange(codes[bodyIndex].labels);
+        injected[0].blocks.AddRange(codes[bodyIndex].blocks);
+        codes[bodyIndex].labels.Clear();
+        codes[bodyIndex].blocks.Clear();
+        codes.InsertRange(bodyIndex, injected);
+        return codes;
+    }
+
+    private static bool IsEntityQueryMoveNextCall(CodeInstruction instruction)
+    {
+        if ((instruction.opcode != OpCodes.Call && instruction.opcode != OpCodes.Callvirt) ||
+            instruction.operand is not MethodInfo method ||
+            method.Name != "MoveNext")
+            return false;
+
+        var typeName = method.DeclaringType?.Name;
+        if (typeName == null ||
+            (!typeName.StartsWith("EntityQueryEnumerator", StringComparison.Ordinal) &&
+             !typeName.StartsWith("AllEntityQueryEnumerator", StringComparison.Ordinal)))
+            return false;
+
+        var parameters = method.GetParameters();
+        return parameters.Length >= 1 && parameters[0].ParameterType == typeof(EntityUid).MakeByRefType();
+    }
+
+    private static bool TryLoadLocalFromAddress(CodeInstruction loadAddr, out CodeInstruction loadValue)
+    {
+        if (loadAddr.opcode == OpCodes.Ldloca)
+        {
+            loadValue = new CodeInstruction(OpCodes.Ldloc, loadAddr.operand);
+            return true;
+        }
+
+        if (loadAddr.opcode == OpCodes.Ldloca_S)
+        {
+            loadValue = new CodeInstruction(OpCodes.Ldloc_S, loadAddr.operand);
+            return true;
+        }
+
+        loadValue = null!;
+        return false;
+    }
+
+    private static bool TryFindLoopBodyStart(List<CodeInstruction> codes, int callIndex, out int bodyIndex)
+    {
+        var next = codes[callIndex + 1];
+        if ((next.opcode == OpCodes.Brfalse || next.opcode == OpCodes.Brfalse_S) && callIndex + 2 < codes.Count)
+        {
+            bodyIndex = callIndex + 2;
+            return true;
+        }
+
+        if ((next.opcode == OpCodes.Brtrue || next.opcode == OpCodes.Brtrue_S) && next.operand is Label bodyLabel)
+        {
+            bodyIndex = codes.FindIndex(c => c.labels.Contains(bodyLabel));
+            return bodyIndex >= 0;
+        }
+
+        if (callIndex + 3 < codes.Count &&
+            codes[callIndex + 1].IsStloc() &&
+            codes[callIndex + 2].IsLdloc() &&
+            (codes[callIndex + 3].opcode == OpCodes.Brfalse || codes[callIndex + 3].opcode == OpCodes.Brfalse_S))
+        {
+            bodyIndex = callIndex + 4;
+            return bodyIndex < codes.Count;
+        }
+
+        bodyIndex = -1;
         return false;
     }
 }

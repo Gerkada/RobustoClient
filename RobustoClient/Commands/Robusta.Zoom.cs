@@ -2,6 +2,7 @@ using RobustoClient.Systems;
 using Content.Shared.Administration;
 using Robust.Shared.Console;
 using Robust.Shared.IoC;
+using RobustoClient.UI.ImGui;
 
 namespace RobustoClient.Commands;
 
@@ -43,6 +44,7 @@ public class ToggleZoomCommand : IConsoleCommand
     {
         var sys = IoCManager.Resolve<IEntityManager>().System<RobustaAutoZoomSystem>();
         sys.ToggleZoom();
+        QuickFeedback.Toggle("Forced Zoom", sys.IsEnabled);
         shell.WriteLine("[Robusta] Force zoom toggled.");
     }
 }

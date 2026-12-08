@@ -160,6 +160,10 @@ public class RobustaPredictionSystem : EntitySystem
 
         worldPoint = plan.WorldPoint;
         blocker = plan.Blocker;
+
+        if (TryComp<HandsComponent>(shooter, out var hands))
+            worldPoint = RobustaAimSolver.ExtendAlongRay(_transform.GetWorldPosition(shooter), worldPoint, hands.ThrowRange);
+
         return true;
     }
 
@@ -400,11 +404,30 @@ public class RobustaPredictionSystem : EntitySystem
             if (PassesOver(candidate.HitEntity))
                 continue;
 
+            // A target's own gear sits on the ray before their body: a held weapon, a worn backpack, a
+            // belt. Treating that as a blocker suppressed the shot entirely, which is why the aimbot
+            // never fired at an armed opponent.
+            if (IsAttachedTo(candidate.HitEntity, target) || IsAttachedTo(candidate.HitEntity, shooter))
+                continue;
+
             blocker = candidate.HitEntity;
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="hit"/> is <paramref name="owner"/> or hangs off it, such as an item in its
+    /// hands or a piece of worn equipment.
+    /// </summary>
+    private bool IsAttachedTo(EntityUid hit, EntityUid? owner)
+    {
+        if (owner is not { } root)
+            return false;
+
+        return RobustaAimSolver.IsInChain(hit, root, uid =>
+            TryComp<TransformComponent>(uid, out var xform) ? xform.ParentUid : null);
     }
 
     /// <summary>

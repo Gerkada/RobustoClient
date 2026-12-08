@@ -4,13 +4,20 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using RobustoClient.Systems.AutoPickup;
 using RobustoClient.UI.ImGui.Radial;
 
 namespace RobustoClient;
 
 public static partial class RobustaConfig
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    // The enum-key converter is scoped to PickupCategory, so the category dictionary serializes with
+    // readable names while every other enum keeps its numeric encoding.
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter<PickupCategory>() }
+    };
 
     private const BindingFlags ConfigFieldFlags = BindingFlags.Public | BindingFlags.Static;
 
@@ -148,6 +155,7 @@ public static partial class RobustaConfig
         }
 
         (Esp ??= new()).EnsureDefaults();
+        (AutoPickup ??= new()).EnsureDefaults();
         RadialMenuImGui.Ensure();
 
         if (adopted.Count > 0)
@@ -195,6 +203,7 @@ public static partial class RobustaConfig
 
                 MigrateLegacyKeys(root);
                 (Esp ??= new()).EnsureDefaults();
+                (AutoPickup ??= new()).EnsureDefaults();
                 RadialMenuImGui.Ensure();
             }
             catch (Exception ex)

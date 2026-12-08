@@ -174,6 +174,38 @@ public class RobustaAimSolverTests
         RobustaAimSolver.TryBuildRay(Vector2.One, Vector2.One, 66, out _, out _).Should().BeFalse();
     }
 
+    [Fact]
+    public void ExtendAlongRay_PushesThePointOutToTheRangeOnTheSameBearing()
+    {
+        var origin = new Vector2(1f, 1f);
+        var intercept = new Vector2(4f, 5f);
+
+        var extended = RobustaAimSolver.ExtendAlongRay(origin, intercept, 8f);
+
+        // Same bearing, so the path still crosses the intercept, but at the full throw range.
+        Vector2.Distance(origin, extended).Should().BeApproximately(8f, 0.001f);
+        Vector2.Normalize(extended - origin).Should().Be(Vector2.Normalize(intercept - origin));
+    }
+
+    [Fact]
+    public void ExtendAlongRay_LeavesAPointAlreadyAtOrPastTheRange()
+    {
+        var origin = Vector2.Zero;
+
+        // Past the range: the throw is already clamped, so extending would only move the aim off the target.
+        RobustaAimSolver.ExtendAlongRay(origin, new Vector2(10f, 0f), 8f).Should().Be(new Vector2(10f, 0f));
+
+        // Exactly at the range: nothing to gain.
+        RobustaAimSolver.ExtendAlongRay(origin, new Vector2(8f, 0f), 8f).Should().Be(new Vector2(8f, 0f));
+    }
+
+    [Fact]
+    public void ExtendAlongRay_LeavesADegeneratePointAlone()
+    {
+        // A target standing on the shooter has no bearing to extend along.
+        RobustaAimSolver.ExtendAlongRay(Vector2.One, Vector2.One, 8f).Should().Be(Vector2.One);
+    }
+
     // --- Slip placement ---
 
     private const float ThrowSpeed = 11f;
@@ -455,5 +487,40 @@ public class RobustaAimSolverTests
         plan.Lead.Should().BeGreaterThanOrEqualTo(4f - 0.001f);
         var point = target + Vector2.Normalize(velocity) * plan.Lead;
         (point - shooter).Length().Should().BeLessThanOrEqualTo(ThrowRange + 0.001f);
+    }
+
+    [Theory]
+    // 1 is the target, 2 a weapon in its hands, 3 a wall beside it.
+    [InlineData(1, 1, true, "the target itself is not a blocker")]
+    [InlineData(2, 1, true, "a held weapon hangs off the target")]
+    [InlineData(3, 1, false, "a wall is a real blocker")]
+    public void IsInChain_MatchesSelfAndDescendantsOnly(int hit, int root, bool expected, string because)
+    {
+        var parents = new Dictionary<EntityUid, EntityUid?>
+        {
+            [new EntityUid(1)] = null,
+            [new EntityUid(2)] = new EntityUid(1),
+            [new EntityUid(3)] = null,
+        };
+
+        EntityUid? ParentOf(EntityUid uid) => parents.TryGetValue(uid, out var parent) ? parent : null;
+
+        RobustaAimSolver.IsInChain(new EntityUid(hit), new EntityUid(root), ParentOf)
+            .Should().Be(expected, because);
+    }
+
+    [Fact]
+    public void IsInChain_StopsOnACycle()
+    {
+        // A malformed chain must terminate rather than spin.
+        var parents = new Dictionary<EntityUid, EntityUid?>
+        {
+            [new EntityUid(1)] = new EntityUid(2),
+            [new EntityUid(2)] = new EntityUid(1),
+        };
+
+        EntityUid? ParentOf(EntityUid uid) => parents.TryGetValue(uid, out var parent) ? parent : null;
+
+        RobustaAimSolver.IsInChain(new EntityUid(1), new EntityUid(9), ParentOf).Should().BeFalse();
     }
 }

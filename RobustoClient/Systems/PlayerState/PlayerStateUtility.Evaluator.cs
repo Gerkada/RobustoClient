@@ -6,6 +6,8 @@ using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
 using Content.Shared.Mind.Components;
+using Content.Shared.Mobs.Components;
+using Content.Shared.Mobs.Systems;
 using Content.Shared.PDA;
 using Content.Shared.Roles;
 using Content.Shared.Weapons.Melee;
@@ -103,6 +105,18 @@ public sealed partial class PlayerStateUtility
                     return false;
 
                 evidence.Add(PlayerFlagTrigger.For(FlagTriggerSource.Mind, "Mind attached", uid));
+                return true;
+
+            case DeadCheck:
+                // Read through the mob-state system: CurrentState is a field upstream and a property on
+                // Goob, so a direct load throws MissingFieldException on Goob.
+                if (!ctx.EntMan.TryGetComponent<MobStateComponent>(uid, out var mobState))
+                    return false;
+
+                if (!ctx.EntMan.System<MobStateSystem>().IsDead(uid, mobState))
+                    return false;
+
+                evidence.Add(PlayerFlagTrigger.For(FlagTriggerSource.Component, "Dead", uid));
                 return true;
 
             default:
