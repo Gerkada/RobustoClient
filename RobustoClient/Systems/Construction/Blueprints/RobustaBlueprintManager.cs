@@ -19,7 +19,7 @@ public sealed class RobustaBlueprintManager : EntitySystem
     [Dependency] private readonly IInputManager _input = default!;
     [Dependency] private readonly MouseUtilitySystem _mouse = default!;
     [Dependency] private readonly IOverlayManager _overlay = default!;
-    [Dependency] private readonly Robust.Client.Placement.IPlacementManager _placement = default!;
+    internal BlueprintPlacement? Placement { get; private set; }
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly SharedMapSystem _mapSystem = default!;
     [Dependency] private readonly RobustaConstructionSolver _solver = default!;
@@ -54,23 +54,20 @@ public sealed class RobustaBlueprintManager : EntitySystem
     {
         base.Initialize();
         _log = Logger.GetSawmill("robusta.blueprints");
-        _placement.PlacementChanged += OnPlacementChanged;
-        if (!_overlay.HasOverlay<BlueprintPlacementOverlay>())
-            _overlay.AddOverlay(new BlueprintPlacementOverlay());
+        Placement = BlueprintPlacement.Resolve(_entMan);
+        if (Placement == null)
+            _log.Warning("Placement API unavailable; blueprint placement and area selection disabled.");
+        else if (!_overlay.HasOverlay<BlueprintPlacementOverlay>())
+            _overlay.AddOverlay(new BlueprintPlacementOverlay(Placement));
         LoadAllBlueprints();
     }
 
     public override void Shutdown()
     {
         base.Shutdown();
-        _placement.PlacementChanged -= OnPlacementChanged;
+        Placement = null;
         if (_overlay.HasOverlay<BlueprintPlacementOverlay>())
             _overlay.RemoveOverlay<BlueprintPlacementOverlay>();
-    }
-
-    private void OnPlacementChanged(object? sender, EventArgs e)
-    {
-        BlueprintPlacementHijack.ClearActiveInstance();
     }
 
     public static string GetBlueprintsDirectory()
@@ -400,6 +397,8 @@ public sealed class RobustaBlueprintManager : EntitySystem
 
     public void StartAreaExportSelection(string blueprintName, bool includeNonConstructible = false)
     {
+        if (Placement == null) return;
+
         _pendingExportName = string.IsNullOrWhiteSpace(blueprintName) ? $"blueprint_{DateTime.Now:HHmmss}" : blueprintName;
         _pendingIncludeNonConstructible = includeNonConstructible;
         _selectionGridUid = null;
@@ -413,11 +412,7 @@ public sealed class RobustaBlueprintManager : EntitySystem
 
     private void ArmSelectionPlacementHijack()
     {
-        _placement.BeginPlacing(new Robust.Shared.Enums.PlacementInformation
-        {
-            IsTile = false,
-            PlacementOption = "SnapgridCenter"
-        }, new BlueprintAreaSelectionHijack(this));
+        Placement?.Begin(new BlueprintAreaSelectionHijack(this));
     }
 
     public void CancelAreaExportSelection()
@@ -428,7 +423,7 @@ public sealed class RobustaBlueprintManager : EntitySystem
         _isSelectingArea = false;
         _selectionGridUid = null;
         _firstSelectionCorner = null;
-        _placement.Clear();
+        Placement?.Clear();
         _log.Info("Cancelled blueprint area export selection.");
     }
 
@@ -446,7 +441,7 @@ public sealed class RobustaBlueprintManager : EntitySystem
         }
 
         // PlacementManager clears itself after each click, re-arm for the second corner click.
-        if (!_placement.IsActive)
+        if (Placement is { IsActive: false })
         {
             ArmSelectionPlacementHijack();
         }
@@ -500,7 +495,7 @@ public sealed class RobustaBlueprintManager : EntitySystem
         _isSelectingArea = false;
         _selectionGridUid = null;
         _firstSelectionCorner = null;
-        _placement.Clear();
+        Placement?.Clear();
 
         ExportAreaAsBlueprint(gridUid, c1, c2, _pendingExportName, _pendingIncludeNonConstructible);
     }

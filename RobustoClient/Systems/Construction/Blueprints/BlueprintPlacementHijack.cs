@@ -9,7 +9,7 @@ namespace RobustoClient.Systems.Construction.Blueprints;
 
 public sealed class BlueprintPlacementHijack : PlacementHijack
 {
-    public static BlueprintPlacementHijack? ActiveInstance { get; private set; }
+    private readonly BlueprintPlacement _placement;
 
     [Dependency] private readonly IEntityManager _entMan = default!;
     [Dependency] private readonly IPrototypeManager _protoMan = default!;
@@ -24,15 +24,17 @@ public sealed class BlueprintPlacementHijack : PlacementHijack
 
     public override bool CanRotate => true;
 
-    public int RotationSteps => DirectionToSteps(Manager?.Direction ?? Direction.South);
+    public int RotationSteps => DirectionToSteps(_placement.Direction);
 
-    public BlueprintPlacementHijack(
+    internal BlueprintPlacementHijack(
+        BlueprintPlacement placement,
         RobustaBlueprint blueprint,
         BlueprintZPhase? activePhaseFilter = null,
         bool autoBuildOnPlace = true)
     {
         IoCManager.InjectDependencies(this);
 
+        _placement = placement;
         Blueprint = blueprint;
         ActivePhaseFilter = activePhaseFilter;
         AutoBuildOnPlace = autoBuildOnPlace;
@@ -42,23 +44,12 @@ public sealed class BlueprintPlacementHijack : PlacementHijack
         _autoConstruct = _entMan.System<RobustaAutoConstructSystem>();
     }
 
-    public override void StartHijack(PlacementManager manager)
-    {
-        base.StartHijack(manager);
-        ActiveInstance = this;
-    }
-
-    public static void ClearActiveInstance()
-    {
-        ActiveInstance = null;
-    }
-
     public override bool HijackPlacementRequest(EntityCoordinates coordinates)
         => HijackPlacement(coordinates);
 
     public bool HijackPlacement(EntityCoordinates coordinates)
     {
-        var placementDir = Manager?.Direction ?? Direction.South;
+        var placementDir = _placement.Direction;
         int rotSteps = DirectionToSteps(placementDir);
 
         if (!_entMan.TryGetComponent<MapGridComponent>(coordinates.EntityId, out var grid))

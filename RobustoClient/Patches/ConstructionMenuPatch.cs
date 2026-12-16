@@ -4,10 +4,8 @@ using System.Linq;
 using System.Numerics;
 using Content.Client.Construction.UI;
 using HarmonyLib;
-using Robust.Client.Placement;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
-using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Maths;
@@ -178,6 +176,9 @@ public static class ConstructionMenuPatch
             };
         }
 
+        BlueprintPlacement? GetPlacement() => IoCManager.Resolve<IEntityManager>().EntitySysManager
+            .TryGetEntitySystem<RobustaBlueprintManager>(out var manager) ? manager.Placement : null;
+
         void SyncActiveHijackSettings()
         {
             var filter = GetSelectedPhaseFilter();
@@ -189,10 +190,10 @@ public static class ConstructionMenuPatch
                 autoSys.AutoBuildPlacedBlueprints = autoBuild;
             }
 
-            if (BlueprintPlacementHijack.ActiveInstance != null)
+            if (GetPlacement()?.ActiveBlueprint is {} active)
             {
-                BlueprintPlacementHijack.ActiveInstance.ActivePhaseFilter = filter;
-                BlueprintPlacementHijack.ActiveInstance.AutoBuildOnPlace = autoBuild;
+                active.ActivePhaseFilter = filter;
+                active.AutoBuildOnPlace = autoBuild;
             }
         }
 
@@ -243,7 +244,7 @@ public static class ConstructionMenuPatch
             var entMan = IoCManager.Resolve<IEntityManager>();
             if (entMan.EntitySysManager.TryGetEntitySystem<RobustaAutoConstructSystem>(out var autoSys))
                 autoSys.StopJob();
-            IoCManager.Resolve<IPlacementManager>().Clear();
+            GetPlacement()?.Clear();
         };
 
         nameInput.OnTextChanged += _ => RepopulateBlueprintList();
@@ -278,17 +279,8 @@ public static class ConstructionMenuPatch
                 return;
 
             var selectedBp = displayedBlueprints[args.ItemIndex];
-            var placement = IoCManager.Resolve<IPlacementManager>();
-            var hijack = new BlueprintPlacementHijack(
-                selectedBp,
-                GetSelectedPhaseFilter(),
-                autoBuildToggle.Pressed);
-
-            placement.BeginPlacing(new PlacementInformation
-            {
-                IsTile = false,
-                PlacementOption = "SnapgridCenter"
-            }, hijack);
+            if (GetPlacement() is {} placement)
+                placement.Begin(new BlueprintPlacementHijack(placement, selectedBp, GetSelectedPhaseFilter(), autoBuildToggle.Pressed));
         };
 
         toggleBlueprintsBtn.OnToggled += args =>
@@ -310,12 +302,8 @@ public static class ConstructionMenuPatch
             }
             else
             {
-                if (IoCManager.Resolve<IPlacementManager>() is PlacementManager pm &&
-                    pm.Hijack is BlueprintPlacementHijack)
-                {
-                    pm.Clear();
-                }
-                BlueprintPlacementHijack.ClearActiveInstance();
+                if (GetPlacement() is { ActiveBlueprint: not null } placement)
+                    placement.Clear();
                 menu.MinSize = new Vector2(560, 320);
                 menu.SetSize = new Vector2(560, Math.Max(450, menu.Size.Y));
             }

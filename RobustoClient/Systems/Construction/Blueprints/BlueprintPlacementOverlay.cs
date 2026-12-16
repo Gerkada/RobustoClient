@@ -1,8 +1,6 @@
 using System.Numerics;
-using System.Reflection;
 using Robust.Client.Graphics;
 using Robust.Client.Input;
-using Robust.Client.Placement;
 using Robust.Client.ResourceManagement;
 using Robust.Shared.Enums;
 using Robust.Shared.Map.Components;
@@ -13,22 +11,19 @@ namespace RobustoClient.Systems.Construction.Blueprints;
 public sealed class BlueprintPlacementOverlay : Overlay
 {
     private readonly IEntityManager _entMan;
-    private readonly IPlacementManager _placement;
+    private readonly BlueprintPlacement _placement;
     private readonly IInputManager _input;
     private readonly IEyeManager _eye;
     private readonly SharedTransformSystem _transform;
     private readonly SharedMapSystem _mapSystem;
     private readonly Font _font;
 
-    private readonly FieldInfo? _currentHijackField;
-    private readonly PropertyInfo? _currentHijackProp;
-
     public override OverlaySpace Space => OverlaySpace.WorldSpace | OverlaySpace.ScreenSpace;
 
-    public BlueprintPlacementOverlay()
+    internal BlueprintPlacementOverlay(BlueprintPlacement placement)
     {
         _entMan = IoCManager.Resolve<IEntityManager>();
-        _placement = IoCManager.Resolve<IPlacementManager>();
+        _placement = placement;
         _input = IoCManager.Resolve<IInputManager>();
         _eye = IoCManager.Resolve<IEyeManager>();
         _transform = _entMan.System<SharedTransformSystem>();
@@ -37,12 +32,6 @@ public sealed class BlueprintPlacementOverlay : Overlay
         var cache = IoCManager.Resolve<IResourceCache>();
         _font = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Regular.ttf"), 11);
 
-        var pmType = _placement.GetType();
-        _currentHijackField = pmType.GetField("_hijack", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-                              ?? pmType.GetField("_currentHijack", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-                              ?? pmType.GetField("CurrentHijack", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
-        _currentHijackProp = pmType.GetProperty("Hijack", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-                             ?? pmType.GetProperty("CurrentHijack", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
     }
 
     protected override void Draw(in OverlayDrawArgs args)
@@ -53,7 +42,7 @@ public sealed class BlueprintPlacementOverlay : Overlay
             return;
         }
 
-        var activeHijack = GetActiveBlueprintHijack();
+        var activeHijack = _placement.ActiveBlueprint;
 
         if ((args.Space & OverlaySpace.WorldSpace) != 0)
         {
@@ -64,17 +53,6 @@ public sealed class BlueprintPlacementOverlay : Overlay
         {
             DrawScreenOverlay(args.ScreenHandle, bpManager, autoConstruct, activeHijack);
         }
-    }
-
-    private BlueprintPlacementHijack? GetActiveBlueprintHijack()
-    {
-        if (!_placement.IsActive)
-            return null;
-
-        if (_placement is PlacementManager pm)
-            return pm.Hijack as BlueprintPlacementHijack;
-
-        return (_currentHijackProp?.GetValue(_placement) ?? _currentHijackField?.GetValue(_placement)) as BlueprintPlacementHijack;
     }
 
     private void DrawWorldOverlay(

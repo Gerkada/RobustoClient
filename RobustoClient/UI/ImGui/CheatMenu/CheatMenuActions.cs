@@ -1,5 +1,3 @@
-using Robust.Client.Placement;
-using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using RobustoClient.Systems;
 using RobustoClient.Systems.Construction.Blueprints;
@@ -44,13 +42,8 @@ internal static class CheatMenuActions
     /// </summary>
     public static void PlaceBlueprint(RobustaBlueprint blueprint)
     {
-        if (!RobustaImGuiManager.TryResolve<IPlacementManager>(out var placement))
-            return;
-
-        var hijack = new BlueprintPlacementHijack(blueprint, activePhaseFilter: null, autoBuildOnPlace: false);
-        placement.BeginPlacing(
-            new PlacementInformation { IsTile = false, PlacementOption = "SnapgridCenter" },
-            hijack);
+        if (BlueprintManager?.Placement is {} placement)
+            placement.Begin(new BlueprintPlacementHijack(placement, blueprint, activePhaseFilter: null, autoBuildOnPlace: false));
     }
 
     public static void ToggleRadar()
