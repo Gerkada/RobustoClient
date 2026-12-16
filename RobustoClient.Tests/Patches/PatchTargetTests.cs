@@ -32,6 +32,25 @@ public class LocalPlayerOverlayFilterTests
     }
 
     [Fact]
+    public void HarmonyRegistersOnlyTheAvailableHealthBarHook()
+    {
+        var harmony = new Harmony("tests.robusto.self-health-bar");
+        var overlay = Reflect.FindTypeByName("EntityHealthBarOverlay");
+        var expected = Reflect.GetMethod(overlay, "CalcProgress", ReflectOptions.Any)
+            ?? Reflect.GetMethod(overlay, "Draw", ReflectOptions.Any);
+        try
+        {
+            harmony.CreateClassProcessor(typeof(SelfHealthBarPatch)).Patch();
+            harmony.CreateClassProcessor(typeof(SelfHealthBarDrawPatch)).Patch();
+            harmony.GetPatchedMethods().Should().ContainSingle().Which.Should().Be(expected);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+        }
+    }
+
+    [Fact]
     public void HealthBarPatchTarget_Resolves()
     {
         var legacyTargets = TargetMethods(typeof(SelfHealthBarPatch));

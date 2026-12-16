@@ -140,6 +140,9 @@ internal static class SelfOverlayFilter
 [HarmonyPatch]
 internal static class SelfHealthBarPatch
 {
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethods().Any();
+
     internal static MethodBase? ResolveLegacyTarget() =>
         Reflect.GetMethod(Reflect.FindTypeByName("EntityHealthBarOverlay"), "CalcProgress", ReflectOptions.Any);
 
@@ -170,6 +173,9 @@ internal static class SelfHealthBarPatch
 [HarmonyPatch]
 internal static class SelfHealthBarDrawPatch
 {
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethods().Any();
+
     public static bool ShouldHideOwnHealthBar(EntityUid uid) =>
         SelfOverlayFilter.ShouldHideOwn(RobustaConfig.Esp.Health.Enabled, uid, SelfOverlayFilter.LocalPlayer);
 
