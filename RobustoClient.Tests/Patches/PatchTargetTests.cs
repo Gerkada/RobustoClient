@@ -32,17 +32,20 @@ public class LocalPlayerOverlayFilterTests
     }
 
     [Fact]
-    public void HarmonyRegistersOnlyTheAvailableHealthBarHook()
+    public void HarmonySkipsTheUnavailableHealthBarHook()
     {
         var harmony = new Harmony("tests.robusto.self-health-bar");
         var overlay = Reflect.FindTypeByName("EntityHealthBarOverlay");
-        var expected = Reflect.GetMethod(overlay, "CalcProgress", ReflectOptions.Any)
-            ?? Reflect.GetMethod(overlay, "Draw", ReflectOptions.Any);
+        var (active, inactive) = Reflect.GetMethod(overlay, "CalcProgress", ReflectOptions.Any) != null
+            ? (typeof(SelfHealthBarPatch), typeof(SelfHealthBarDrawPatch))
+            : (typeof(SelfHealthBarDrawPatch), typeof(SelfHealthBarPatch));
         try
         {
-            harmony.CreateClassProcessor(typeof(SelfHealthBarPatch)).Patch();
-            harmony.CreateClassProcessor(typeof(SelfHealthBarDrawPatch)).Patch();
-            harmony.GetPatchedMethods().Should().ContainSingle().Which.Should().Be(expected);
+            harmony.CreateClassProcessor(inactive).Patch();
+            harmony.GetPatchedMethods().Should().BeEmpty();
+
+            // Check eligibility without installing a native detour in the test runner.
+            AccessTools.Method(active, "Prepare").Invoke(null, null).Should().Be(true);
         }
         finally
         {
