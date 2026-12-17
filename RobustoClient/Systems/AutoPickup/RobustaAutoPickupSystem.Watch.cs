@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Content.Shared.Hands;
-using Content.Shared.Hands.Components;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Timing;
@@ -321,28 +319,29 @@ public sealed partial class RobustaAutoPickupSystem
     // The record is kept even while Held Item is off. Without it the item falls through to the general
     // scan, which cannot tell it came from the local player, and a dropped gun came back by its own
     // category.
-    private void OnHandEmptied(EntityUid uid, HandsComponent hands, DidUnequipHandEvent args)
+    private void OnHandEmptied(EntRemovedFromContainerMessage args)
     {
-        if (!RobustaConfig.AutoPickup.Enabled)
+        if (!RobustaConfig.AutoPickup.Enabled || !_hands.TryGetHand(args.Container.Owner, args.Container.ID, out _))
             return;
 
         _nextScanAt = TimeSpan.Zero;
 
-        if (_player.LocalSession?.AttachedEntity != uid)
+        if (_player.LocalSession?.AttachedEntity != args.Container.Owner)
             return;
 
-        if (IsSelfDropped(args.Unequipped) || !IsOnFloor(args.Unequipped))
+        if (IsSelfDropped(args.Entity) || !IsOnFloor(args.Entity))
             return;
 
-        _heldItems[args.Unequipped] = _timing.CurTime + HeldExclusion;
+        _heldItems[args.Entity] = _timing.CurTime + HeldExclusion;
     }
 
-    private void OnHandFilled(EntityUid uid, HandsComponent hands, DidEquipHandEvent args)
+    private void OnHandFilled(EntInsertedIntoContainerMessage args)
     {
-        if (_player.LocalSession?.AttachedEntity != uid)
+        if (_player.LocalSession?.AttachedEntity != args.Container.Owner ||
+            !_hands.TryGetHand(args.Container.Owner, args.Container.ID, out _))
             return;
 
-        _heldItems.Remove(args.Equipped);
-        _lockedItems.Remove(args.Equipped);
+        _heldItems.Remove(args.Entity);
+        _lockedItems.Remove(args.Entity);
     }
 }

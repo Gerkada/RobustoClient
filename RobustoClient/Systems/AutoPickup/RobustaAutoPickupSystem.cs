@@ -105,8 +105,9 @@ public sealed partial class RobustaAutoPickupSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        SubscribeLocalEvent<HandsComponent, DidUnequipHandEvent>(OnHandEmptied);
-        SubscribeLocalEvent<HandsComponent, DidEquipHandEvent>(OnHandFilled);
+        // A fork may already own the exclusive directed subscriptions on HandsComponent.
+        SubscribeLocalEvent<EntRemovedFromContainerMessage>(OnHandEmptied);
+        SubscribeLocalEvent<EntInsertedIntoContainerMessage>(OnHandFilled);
         SubscribeNetworkEvent<RoundRestartCleanupEvent>(_ => Reset());
     }
 
@@ -486,7 +487,7 @@ public sealed partial class RobustaAutoPickupSystem : EntitySystem
             }
         }
 
-        // Record before SendInput because Drop synchronously fires DidUnequipHandEvent -> OnHandEmptied.
+        // Record before SendInput because Drop synchronously triggers OnHandEmptied.
         _selfDropped[item] = _timing.CurTime + HeldExclusion;
         SendInput(local, ContentKeyFunctions.Drop);
         return false;
